@@ -1,0 +1,20 @@
+{
+	"name": "gafner.github.io",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@12.23.0",
+	"engines": {
+		"node": ">=26"
+	},
+	"scripts": {
+		"dev": "vite",
+		"build": "tsc --noEmit && vite build",
+		"preview": "vite preview",
+		"check": "biome check ."
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.9",
+		"typescript": "7.0.2",
+		"vite": "8.4.0"
+	}
+}
