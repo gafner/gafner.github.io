@@ -6,80 +6,7 @@
     <meta name="color-scheme" content="dark" />
     <title>Patterns of Motion</title>
     <link rel="icon" href="/favicon.png" type="image/png" />
-    <style>
-      html,
-      body {
-        margin: 0;
-        height: 100%;
-        overflow: hidden;
-        background: #05060a;
-        color: #e8e6e1;
-        font-family: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-      }
-      canvas {
-        display: block;
-        width: 100vw;
-        height: 100vh;
-        cursor: grab;
-        touch-action: none;
-      }
-      canvas:active {
-        cursor: grabbing;
-      }
-      #caption {
-        position: fixed;
-        left: clamp(1.25rem, 4vw, 3rem);
-        bottom: clamp(1.25rem, 4vw, 2.75rem);
-        max-width: min(38rem, calc(100vw - 2.5rem));
-        pointer-events: none;
-        transition: opacity 0.9s ease;
-      }
-      #caption.changing {
-        opacity: 0;
-      }
-      #counter {
-        font-family: ui-monospace, "SF Mono", Menlo, monospace;
-        font-size: 0.7rem;
-        letter-spacing: 0.18em;
-        opacity: 0.45;
-      }
-      #name {
-        margin: 0.35rem 0 0.4rem;
-        font-size: clamp(1.5rem, 3.2vw, 2.3rem);
-        font-weight: 400;
-        letter-spacing: 0.01em;
-      }
-      #formula {
-        margin: 0;
-        font-family: ui-monospace, "SF Mono", Menlo, monospace;
-        font-size: 0.8rem;
-        line-height: 1.5;
-        opacity: 0.6;
-      }
-      #hint {
-        position: fixed;
-        right: clamp(1.25rem, 4vw, 3rem);
-        bottom: clamp(1.25rem, 4vw, 2.75rem);
-        font-family: ui-monospace, "SF Mono", Menlo, monospace;
-        font-size: 0.7rem;
-        letter-spacing: 0.08em;
-        opacity: 0.35;
-        pointer-events: none;
-      }
-      #failure {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        padding: 2rem;
-        text-align: center;
-      }
-      @media (max-width: 640px) {
-        #hint {
-          display: none;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="/src/page.css" />
   </head>
   <body>
     <canvas id="stage" aria-label="Animated particle illustration of mathematical patterns of motion"></canvas>
@@ -88,7 +15,9 @@
       <h1 id="name">Patterns of Motion</h1>
       <p id="formula"></p>
     </div>
-    <div id="hint">click or arrow keys: next &middot; drag: orbit</div>
+    <a id="elsewhere" href="/graphs/">graph algorithms &rarr;</a>
+    <button id="sound" type="button" aria-pressed="false">sound: off</button>
+    <div id="hint">click or arrow keys: next &middot; drag: orbit &middot; m: sound</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

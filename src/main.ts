@@ -1,33 +1,16 @@
 import { createTrajectoryTexture } from "./attractors";
-import {
-	createProgram,
-	createTarget,
-	deleteTarget,
-	type Target,
-	type TargetFormat,
-} from "./gl";
+import { requireElement, showFailure } from "./dom";
+import { createProgram } from "./gl";
 import { PATTERNS, type Pattern } from "./patterns";
-import {
-	COMPOSITE_FRAGMENT,
-	FADE_FRAGMENT,
-	PARTICLE_COUNT,
-	PARTICLE_FRAGMENT,
-	PARTICLE_VERTEX,
-	SCREEN_VERTEX,
-} from "./shaders";
+import { PARTICLE_COUNT, PARTICLE_FRAGMENT, PARTICLE_VERTEX } from "./shaders";
+import { createSound } from "./sound";
+import { createTrails } from "./trails";
 
 const HOLD_SECONDS = 24;
 const TRANSITION_SECONDS = 5;
-const PIXEL_BUDGET = 2_500_000;
 const DRAG_THRESHOLD = 5;
 const ORBIT_SPEED = 0.06;
 const CAPTION_FADE_MS = 900;
-
-const requireElement = <Kind extends HTMLElement>(id: string): Kind => {
-	const element = document.getElementById(id);
-	if (!element) throw new Error(`missing element #${id}`);
-	return element as Kind;
-};
 
 const patternAt = (index: number): Pattern => {
 	const pattern = PATTERNS[index];
@@ -41,35 +24,13 @@ const wrapIndex = (index: number): number =>
 const lerp = (from: number, to: number, amount: number): number =>
 	from + (to - from) * amount;
 
-// Rendering to a float texture is an extension in WebGL2. Half float is all
-// the trails need, and 8 bit targets cannot hold them: a dim value times the
-// decay rounds back to itself and leaves a permanent ghost.
-const pickTrailFormat = (gl: WebGL2RenderingContext): TargetFormat | null => {
-	const supported =
-		gl.getExtension("EXT_color_buffer_float") ??
-		gl.getExtension("EXT_color_buffer_half_float");
-	if (!supported) return null;
-	const format = { internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT };
-	const probe = createTarget(gl, 4, 4, format);
-	const complete =
-		gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-	deleteTarget(gl, probe);
-	return complete ? format : null;
-};
-
-const showFailure = (message: string): void => {
-	const failure = document.createElement("div");
-	failure.id = "failure";
-	failure.textContent = message;
-	document.body.append(failure);
-};
-
 const start = (): void => {
 	const canvas = requireElement<HTMLCanvasElement>("stage");
 	const caption = requireElement("caption");
 	const counterLabel = requireElement("counter");
 	const nameLabel = requireElement("name");
 	const formulaLabel = requireElement("formula");
+	const soundButton = requireElement<HTMLButtonElement>("sound");
 
 	const gl = canvas.getContext("webgl2", {
 		antialias: false,
@@ -83,10 +44,8 @@ const start = (): void => {
 		return;
 	}
 
-	const trailFormat = pickTrailFormat(gl);
 	const particles = createProgram(gl, PARTICLE_VERTEX, PARTICLE_FRAGMENT);
-	const fade = createProgram(gl, SCREEN_VERTEX, FADE_FRAGMENT);
-	const composite = createProgram(gl, SCREEN_VERTEX, COMPOSITE_FRAGMENT);
+	const trails = createTrails(gl, canvas);
 	const trajectories = createTrajectoryTexture(gl);
 	// WebGL2 can draw from gl_VertexID alone, but still wants a bound VAO.
 	gl.bindVertexArray(gl.createVertexArray());
@@ -114,9 +73,16 @@ const start = (): void => {
 	let pointerX = 0;
 	let pointerY = 0;
 	let previousStamp = 0;
-	let pixelScale = 1;
-	let trails: [Target, Target] | null = null;
 	let captionTimer = 0;
+
+	const sound = createSound(currentIndex);
+	const toggleSound = (): void => {
+		const enabled = sound.toggle();
+		soundButton.textContent = enabled ? "sound: on" : "sound: off";
+		soundButton.setAttribute("aria-pressed", String(enabled));
+		// Keep focus off the button, so space still means "next pattern".
+		soundButton.blur();
+	};
 
 	const writeCaption = (index: number): void => {
 		const pattern = patternAt(index);
@@ -143,37 +109,13 @@ const start = (): void => {
 		nextTime = 0;
 		transitioning = true;
 		heldSeconds = 0;
+		sound.change(nextIndex);
 		window.history.replaceState(null, "", `#${patternAt(nextIndex).slug}`);
 		caption.classList.add("changing");
 		window.clearTimeout(captionTimer);
 		captionTimer = window.setTimeout(() => {
 			writeCaption(nextIndex);
 		}, CAPTION_FADE_MS);
-	};
-
-	const resize = (): void => {
-		const cssWidth = canvas.clientWidth;
-		const cssHeight = canvas.clientHeight;
-		// Fill rate, not vertex count, is the cost here, so cap total pixels
-		// instead of the device pixel ratio.
-		pixelScale = Math.min(
-			window.devicePixelRatio,
-			Math.sqrt(PIXEL_BUDGET / Math.max(cssWidth * cssHeight, 1)),
-		);
-		const width = Math.max(Math.round(cssWidth * pixelScale), 1);
-		const height = Math.max(Math.round(cssHeight * pixelScale), 1);
-		if (canvas.width === width && canvas.height === height) return;
-		canvas.width = width;
-		canvas.height = height;
-		if (!trailFormat) return;
-		if (trails) {
-			deleteTarget(gl, trails[0]);
-			deleteTarget(gl, trails[1]);
-		}
-		trails = [
-			createTarget(gl, width, height, trailFormat),
-			createTarget(gl, width, height, trailFormat),
-		];
 	};
 
 	const drawParticles = (
@@ -201,20 +143,13 @@ const start = (): void => {
 		gl.uniform1f(particles.uniform("uAspect"), canvas.width / canvas.height);
 		gl.uniform1f(
 			particles.uniform("uPointSize"),
-			Math.max(1.7 * pixelScale, 1),
+			Math.max(1.7 * trails.pixelScale(), 1),
 		);
 		gl.uniform1f(particles.uniform("uIntensity"), intensity);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE);
 		gl.drawArrays(gl.POINTS, 0, PARTICLE_COUNT);
 		gl.disable(gl.BLEND);
-	};
-
-	const drawScreen = (program: typeof fade, source: WebGLTexture): void => {
-		gl.activeTexture(gl.TEXTURE0);
-		gl.bindTexture(gl.TEXTURE_2D, source);
-		gl.uniform1i(program.uniform("uSource"), 0);
-		gl.drawArrays(gl.TRIANGLES, 0, 3);
 	};
 
 	const frame = (stamp: number): void => {
@@ -224,10 +159,11 @@ const start = (): void => {
 		previousStamp = stamp;
 		const delta = elapsed * (reducedMotion.matches ? 0.3 : 1);
 
-		resize();
+		trails.resize();
 		currentTime += delta;
 		nextTime += delta;
 		heldSeconds += delta;
+		sound.tick(delta);
 		if (!pointerDown) yaw += delta * ORBIT_SPEED;
 		if (transitioning) mix = Math.min(mix + delta / TRANSITION_SECONDS, 1);
 		if (mix >= 1) finishTransition();
@@ -242,32 +178,12 @@ const start = (): void => {
 		const distance = lerp(current.distance, next.distance, blend);
 		const trailSeconds = lerp(current.trailSeconds, next.trailSeconds, blend);
 
-		gl.viewport(0, 0, canvas.width, canvas.height);
-
-		if (!trails) {
-			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-			gl.clearColor(0.02, 0.02, 0.03, 1);
-			gl.clear(gl.COLOR_BUFFER_BIT);
-			drawParticles(0.12, pitch, distance);
-			return;
-		}
-
 		// Trails live in screen space, so they are cut short while dragging,
-		// otherwise the whole image smears. The decay is per second, not per
-		// frame, and the light added scales with the frame time, so 60 Hz and
-		// 120 Hz displays look the same.
+		// otherwise the whole image smears.
 		const lifetime = dragged && pointerDown ? 0.05 : trailSeconds;
-		const [previous, target] = trails;
-		gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-		gl.useProgram(fade.handle);
-		gl.uniform1f(fade.uniform("uDecay"), Math.exp(-elapsed / lifetime));
-		drawScreen(fade, previous.texture);
-		drawParticles((0.2 * elapsed) / lifetime, pitch, distance);
-
-		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		gl.useProgram(composite.handle);
-		drawScreen(composite, target.texture);
-		trails = [target, previous];
+		trails.render(elapsed, lifetime, (intensity) => {
+			drawParticles(intensity, pitch, distance);
+		});
 	};
 
 	canvas.addEventListener("pointerdown", (event) => {
@@ -301,7 +217,9 @@ const start = (): void => {
 		const base = transitioning ? nextIndex : currentIndex;
 		if (event.key === "ArrowRight" || event.key === " ") goTo(base + 1);
 		if (event.key === "ArrowLeft") goTo(base - 1);
+		if (event.key === "m") toggleSound();
 	});
+	soundButton.addEventListener("click", toggleSound);
 
 	writeCaption(currentIndex);
 	window.requestAnimationFrame((stamp) => {
