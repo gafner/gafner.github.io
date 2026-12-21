@@ -205,8 +205,21 @@ vec4 evaluate(int pattern, float time, float along, float across, int row, vec4 
   }
 }
 
+const vec3 PIGMENTS[6] = vec3[6](
+  vec3(0.646, 0.017, 0.009),
+  vec3(0.914, 0.563, 0.001),
+  vec3(0.002, 0.258, 0.068),
+  vec3(0.007, 0.066, 0.358),
+  vec3(0.006, 0.006, 0.007),
+  vec3(0.859, 0.145, 0.003)
+);
+
+// What a particle absorbs: graphite for most of the bundle, with one band of
+// it in a single flat pigment chosen by the pattern.
 vec3 palette(float shade, vec3 phase) {
-  return 0.52 + 0.48 * cos(TAU * (shade + phase));
+  bool accent = fract(shade * 2.0 + phase.y) < 0.3;
+  vec3 pigment = accent ? PIGMENTS[int(phase.x * 5.99)] : vec3(0.03, 0.03, 0.035);
+  return -log(max(pigment, 0.004)) / 4.0 * 0.45;
 }
 
 void main() {

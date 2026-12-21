@@ -40,6 +40,9 @@ void main() {
 }
 `;
 
+// What accumulates is not light but pigment: the amount of each colour the
+// marks absorb. The ground is unprimed canvas, and thin pigment only catches
+// the raised grain of it, the way a crayon or a dry brush does.
 const COMPOSITE_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -48,12 +51,31 @@ uniform sampler2D uSource;
 in vec2 vUv;
 out vec4 outColor;
 
+float hash(vec2 point) {
+  point = fract(point * vec2(123.34, 456.21));
+  point += dot(point, point + 45.32);
+  return fract(point.x * point.y);
+}
+
+float grain(vec2 point) {
+  vec2 cell = floor(point);
+  vec2 blend = fract(point);
+  blend = blend * blend * (3.0 - 2.0 * blend);
+  return mix(
+    mix(hash(cell), hash(cell + vec2(1.0, 0.0)), blend.x),
+    mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), blend.x),
+    blend.y
+  );
+}
+
 void main() {
-  vec3 light = texture(uSource, vUv).rgb;
-  vec3 mapped = 1.0 - exp(-light);
-  float vignette = smoothstep(1.25, 0.35, length(vUv - 0.5) * 1.6);
-  vec3 background = vec3(0.0012, 0.0014, 0.0026);
-  outColor = vec4(pow(background + mapped * vignette, vec3(1.0 / 2.2)), 1.0);
+  vec3 pigment = texture(uSource, vUv).rgb;
+  vec2 pixel = gl_FragCoord.xy;
+  float tooth = 0.65 * grain(pixel / 2.2) + 0.35 * grain(pixel / 8.0);
+  float weave = grain(pixel / vec2(70.0, 5.0)) + grain(pixel / vec2(5.0, 70.0));
+  vec3 ground = vec3(0.84, 0.79, 0.68) * (0.95 + 0.06 * tooth + 0.02 * weave);
+  vec3 held = pigment * (0.5 + 1.0 * tooth);
+  outColor = vec4(pow(ground * exp(-4.0 * held), vec3(1.0 / 2.2)), 1.0);
 }
 `;
 
@@ -139,7 +161,7 @@ export const createTrails = (
 		if (!targets) {
 			// No float targets: draw straight to the canvas, without trails.
 			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-			gl.clearColor(0.02, 0.02, 0.03, 1);
+			gl.clearColor(0.92, 0.9, 0.84, 1);
 			gl.clear(gl.COLOR_BUFFER_BIT);
 			drawScene(0.12);
 			return;

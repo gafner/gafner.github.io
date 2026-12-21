@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Delaunay, Point by Point</title>
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body class="label">
+    <canvas id="stage" aria-label="Points dropped one at a time, each one retriangulating the picture around it"></canvas>
+    <div id="caption">
+      <div id="counter">Bowyer-Watson</div>
+      <h1 id="name">Delaunay, point by point</h1>
+      <p id="formula">no point may lie inside the circle through any triangle's corners</p>
+      <p id="live"></p>
+    </div>
+    <a id="elsewhere" href="/usa/">&larr; coast to coast</a>
+    <script type="module" src="/src/delaunay/main.ts"></script>
+  </body>
+</html>

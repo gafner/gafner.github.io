@@ -13,6 +13,7 @@ import { sorting } from "./scenes/sorting";
 import { surfer } from "./scenes/surfer";
 import {
 	EDGE_FRAGMENT,
+	EDGE_SEGMENTS,
 	EDGE_VERTEX,
 	NODE_FRAGMENT,
 	NODE_VERTEX,
@@ -214,7 +215,18 @@ const start = (): void => {
 		gl.uniform1f(edgeProgram.uniform("uPixelScale"), pixelScale);
 		gl.uniform1f(edgeProgram.uniform("uTime"), clock.now);
 		gl.uniform1f(edgeProgram.uniform("uIntensity"), intensity * GAIN);
-		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, store.edgeCount);
+		// Every line is drawn twice, the second pass fainter and a little off
+		// the first, as a hand goes back over a line.
+		const edgeVertices = 2 * (EDGE_SEGMENTS + 1);
+		for (const pass of [0, 1]) {
+			gl.uniform1f(edgeProgram.uniform("uPass"), pass);
+			gl.drawArraysInstanced(
+				gl.TRIANGLE_STRIP,
+				0,
+				edgeVertices,
+				store.edgeCount,
+			);
+		}
 
 		gl.useProgram(nodeProgram.handle);
 		gl.bindVertexArray(nodeArray);

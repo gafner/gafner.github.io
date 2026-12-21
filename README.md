@@ -28,6 +28,25 @@ tree, Delaunay triangulation, force-directed layout, PageRank by random surfers,
 and a sorting network. Hue is set membership, brightness is recency, and the
 counters are read from the algorithm's own state.
 
+## Painted pieces
+
+Drawn as paint on canvas instead of light: an endless A* search over a world
+that keeps zooming out at `/endless/`, and a Delaunay triangulation growing
+point by point at `/delaunay/`.
+
+## Road maps
+
+A* on real roads with freeways off limits: the lower 48 states at `/usa/` and
+Europe at `/europe/`. Pick two cities and the route is listed road by road.
+
+The road networks come from a small API, a Cloudflare Worker in `worker/`:
+
+    GET https://maps.gafner.dev/v1/regions
+    GET https://maps.gafner.dev/v1/regions/<id>/roads
+
+US roads and all outlines are from Natural Earth (public domain). European
+roads are from OpenStreetMap, (c) OpenStreetMap contributors, under the ODbL.
+
 ## Develop
 
 Node 26 (latest LTS) and pnpm.
@@ -36,5 +55,7 @@ Node 26 (latest LTS) and pnpm.
     pnpm dev      # local server
     pnpm check    # lint and format check
     pnpm build    # typecheck and build into dist/
+    pnpm maps:dev     # the map API on localhost:8787, needed by the map pages
+    pnpm maps:deploy  # publish the map API (needs Cloudflare credentials)
 
 Pushing to `master` deploys through `.github/workflows/deploy.yml`.

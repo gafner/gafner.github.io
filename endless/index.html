@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>A Path Without End</title>
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body class="label">
+    <canvas id="stage" aria-label="An endless irregular grid zooming out while a search keeps finding the next path"></canvas>
+    <div id="caption">
+      <div id="counter">A*</div>
+      <h1 id="name">A path without end</h1>
+      <p id="formula">take the cell with the least (distance so far + distance still to go)</p>
+      <p id="live"></p>
+    </div>
+    <a id="elsewhere" href="/graphs/">&larr; graph algorithms</a>
+    <script type="module" src="/src/endless/main.ts"></script>
+  </body>
+</html>

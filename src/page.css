@@ -3,8 +3,8 @@ body {
 	margin: 0;
 	height: 100%;
 	overflow: hidden;
-	background: #05060a;
-	color: #e8e6e1;
+	background: #ebe6d8;
+	color: #16161a;
 	font-family:
 		ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
@@ -120,4 +120,201 @@ canvas:active {
 #sound:focus-visible,
 #sound[aria-pressed="true"] {
 	opacity: 0.9;
+}
+
+/* On the painted pages the caption is a flat label laid over the picture. */
+.label #caption {
+	left: 0;
+	bottom: 0;
+	padding: 1.1rem clamp(1.25rem, 4vw, 3rem) clamp(1.25rem, 4vw, 2.25rem);
+	background: #16161a;
+	color: #ebe6d8;
+}
+
+/* The road map page keeps everything but the picture in a panel on the right. */
+#panel {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 17rem;
+	box-sizing: border-box;
+	padding: 1.5rem 1.25rem 1.25rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	background: #16161a;
+	color: #ebe6d8;
+}
+/* State codes and city names laid over the map; the script moves them. */
+.marks {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+	font-family: ui-sans-serif, system-ui, "Helvetica Neue", Arial, sans-serif;
+}
+.marks span {
+	position: absolute;
+	left: 0;
+	top: 0;
+	white-space: nowrap;
+}
+#states span {
+	margin: -0.6em 0 0 -0.9em;
+	font-size: 0.8rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-shadow:
+		0 0 2px #fff,
+		0 0 2px #fff,
+		0 0 4px #fff;
+}
+#cities span {
+	margin-top: -0.6em;
+	padding-left: 0.55rem;
+	font-size: 0.66rem;
+	color: #2a2c33;
+	text-shadow:
+		0 0 2px #fff,
+		0 0 2px #fff,
+		0 0 3px #fff;
+}
+#cities span::before {
+	content: "";
+	position: absolute;
+	left: -0.22rem;
+	top: 50%;
+	width: 0.3rem;
+	height: 0.3rem;
+	margin-top: -0.22rem;
+	border: 1px solid #2a2c33;
+	border-radius: 50%;
+	background: #fff;
+}
+#cities span.end {
+	z-index: 1;
+	font-size: 0.9rem;
+	font-weight: 700;
+	color: #101116;
+}
+#cities span.end::before {
+	left: -0.4rem;
+	width: 0.5rem;
+	height: 0.5rem;
+	margin-top: -0.4rem;
+	border-width: 3px;
+}
+#panel #name {
+	margin: 0;
+	font-size: 1.5rem;
+	line-height: 1.15;
+}
+#panel #live {
+	margin: 0;
+	white-space: pre-line;
+}
+#panel #formula {
+	font-size: 0.7rem;
+}
+#panel a {
+	color: inherit;
+}
+#panel #elsewhere {
+	position: static;
+}
+#pickers {
+	display: grid;
+	gap: 0.4rem;
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.72rem;
+	letter-spacing: 0.04em;
+}
+#pickers label {
+	display: grid;
+	grid-template-columns: 2.6rem 1fr;
+	align-items: center;
+}
+#pickers select {
+	padding: 0.3rem 0.4rem;
+	border: 1px solid #ebe6d8;
+	border-radius: 0;
+	background: #16161a;
+	color: inherit;
+	font: inherit;
+}
+#roads {
+	flex: 1;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
+}
+#roads li {
+	display: grid;
+	grid-template-columns: 2.6rem 1fr auto;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.2rem 0;
+}
+#roads li > span:nth-child(2) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+#roads .swatch {
+	display: inline-block;
+	width: 0.6rem;
+	height: 0.6rem;
+	margin-right: 0.4rem;
+}
+#roads .miles {
+	opacity: 0.6;
+}
+/* Route markers: a shield for a US route, a disc for a state route. */
+.marker {
+	justify-self: center;
+	min-width: 1.5rem;
+	padding: 0.15rem 0.2rem;
+	box-sizing: border-box;
+	border: 2px solid #16161a;
+	outline: 1px solid #ebe6d8;
+	background: #ebe6d8;
+	color: #16161a;
+	font-weight: 700;
+	text-align: center;
+	line-height: 1.1;
+}
+.marker.us {
+	border-radius: 0.3rem 0.3rem 50% 50% / 0.3rem 0.3rem 70% 70%;
+	padding-bottom: 0.3rem;
+}
+.marker.e {
+	border-color: #ebe6d8;
+	outline: none;
+	border-width: 1px;
+	background: #1f7a4d;
+	color: #fff;
+}
+.marker.state {
+	border-radius: 999px;
+}
+.marker.plain {
+	border-style: dashed;
+	background: none;
+	color: inherit;
+	border-color: currentcolor;
+	outline: none;
+	opacity: 0.5;
+}
+@media (max-width: 700px) {
+	#panel {
+		top: auto;
+		width: 100%;
+		max-height: 45vh;
+	}
 }

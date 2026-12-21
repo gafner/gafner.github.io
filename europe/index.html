@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Across Europe, No Motorways</title>
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body>
+    <canvas id="stage" aria-label="The road map of Europe, with a search finding a route between two cities without motorways"></canvas>
+    <div id="states" class="marks"></div>
+    <div id="cities" class="marks"></div>
+    <aside id="panel">
+      <div id="counter">A* on real roads, no motorways</div>
+      <h1 id="name">Across Europe</h1>
+      <div id="pickers">
+        <label>from <select id="from"></select></label>
+        <label>to <select id="to"></select></label>
+      </div>
+      <p id="live"></p>
+      <ol id="roads"></ol>
+      <p id="formula">Each country's roads are printed in its own colour and turn bold as the search reaches them. Motorways are the grey lines it may not use; ferries are pale blue. Pick two cities, or click one on the map. Road data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+      <a id="elsewhere" href="/usa/">&larr; coast to coast</a>
+    </aside>
+    <script type="module" src="/src/europe/main.ts"></script>
+  </body>
+</html>

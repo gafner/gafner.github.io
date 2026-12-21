@@ -1,0 +1,14 @@
+{
+	// Serves the road maps to gafner.github.io. The files in data/ are built
+	// by scripts/build-roads.mjs and gzipped.
+	"name": "gafner-maps",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"workers_dev": true,
+	"routes": [{ "pattern": "maps.gafner.dev", "custom_domain": true }],
+	"assets": {
+		"directory": "./data",
+		"binding": "ASSETS",
+		"run_worker_first": true
+	}
+}

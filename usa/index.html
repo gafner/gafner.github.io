@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Coast to Coast, No Highways</title>
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body>
+    <canvas id="stage" aria-label="The road map of the United States, with a search finding a route between two cities without freeways"></canvas>
+    <div id="states" class="marks"></div>
+    <div id="cities" class="marks"></div>
+    <aside id="panel">
+      <div id="counter">A* on real roads, no freeways</div>
+      <h1 id="name">Coast to coast</h1>
+      <div id="pickers">
+        <label>from <select id="from"></select></label>
+        <label>to <select id="to"></select></label>
+      </div>
+      <p id="live"></p>
+      <ol id="roads"></ol>
+      <p id="formula">Each state's roads are printed in its own colour and turn bold as the search reaches them. Freeways are the grey lines it may not use. Pick two cities, or click one on the map.</p>
+      <a id="elsewhere" href="/endless/">&larr; a path without end</a>
+    </aside>
+    <script type="module" src="/src/usa/main.ts"></script>
+  </body>
+</html>
