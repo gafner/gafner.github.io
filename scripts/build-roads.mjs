@@ -146,6 +146,8 @@ const describeAmerican = (row) => {
 // In Europe the roads come from OpenStreetMap, one GeoJSON line per way.
 // Class 2 is an E road and class 1 a national road; car ferries are kept so
 // that the islands and Scandinavia stay joined to the rest.
+// Only true motorways are off limits: expressways (motorroad) often carry the
+// one tunnel or dam into a region, as around Amsterdam.
 const describeEuropean = (tags) => {
 	if (tags.route === "ferry") {
 		if (tags.motor_vehicle === "no" || tags.motorcar === "no") return null;
@@ -158,7 +160,7 @@ const describeEuropean = (tags) => {
 	return {
 		roadClass: european ? 2 : national ? 1 : 0,
 		number: european ? international : national,
-		fast: tags.highway === "motorway" || tags.motorroad === "yes" ? 1 : 0,
+		fast: tags.highway === "motorway" ? 1 : 0,
 		name: tags.name,
 	};
 };

@@ -1,5 +1,6 @@
 // The map API behind gafner.github.io: a list of regions, and for each the
 // compiled road network the pages search on.
+//   GET /                       what this is and where the regions are
 //   GET /v1/regions             the regions, as JSON
 //   GET /v1/regions/<id>/roads  the road network of one, as a binary file
 
@@ -10,7 +11,6 @@ const REGIONS = [
 	{ id: "usa", name: "United States", source: "Natural Earth" },
 	{ id: "europe", name: "Europe", source: "OpenStreetMap contributors" },
 ];
-const DAY_SECONDS = 86_400;
 
 // Only the site itself, and its local dev server, may read from a page.
 const sharing = (request: Request): Record<string, string> => {
@@ -31,18 +31,28 @@ const roadsOf = async (
 	if (!REGIONS.some((region) => region.id === id)) {
 		return refuse(request, 404, "no such region");
 	}
+	// The browser keeps its copy but asks each time whether it is still the
+	// current one, so a rebuilt map shows up at once.
 	const stored = await env.ASSETS.fetch(
-		new URL(`/${id}-roads.bin.gz`, request.url),
+		new Request(new URL(`/${id}-roads.bin.gz`, request.url), {
+			headers: { "If-None-Match": request.headers.get("If-None-Match") ?? "" },
+		}),
 	);
+	const headers = {
+		...sharing(request),
+		ETag: stored.headers.get("ETag") ?? "",
+		"Cache-Control": "public, no-cache",
+	};
+	if (stored.status === 304)
+		return new Response(null, { status: 304, headers });
 	if (!stored.ok) return refuse(request, 404, "region not built yet");
 	// The file is stored gzipped and handed over as is; the browser unpacks it.
 	return new Response(stored.body, {
 		encodeBody: "manual",
 		headers: {
-			...sharing(request),
+			...headers,
 			"Content-Type": "application/octet-stream",
 			"Content-Encoding": "gzip",
-			"Cache-Control": `public, max-age=${DAY_SECONDS}`,
 		},
 	});
 };
@@ -51,6 +61,13 @@ export default {
 	fetch: async (request: Request, env: Env): Promise<Response> => {
 		if (request.method !== "GET") return refuse(request, 405, "GET only");
 		const { origin, pathname } = new URL(request.url);
+		if (pathname === "/") {
+			return Response.json({
+				name: "gafner maps",
+				site: "https://gafner.github.io/usa/",
+				regions: `${origin}/v1/regions`,
+			});
+		}
 		if (pathname === "/v1/regions") {
 			return Response.json(
 				REGIONS.map((region) => ({
