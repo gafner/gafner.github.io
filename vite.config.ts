@@ -14,6 +14,7 @@ export default defineConfig({
 				usa: resolve(import.meta.dirname, "usa/index.html"),
 				europe: resolve(import.meta.dirname, "europe/index.html"),
 				delaunay: resolve(import.meta.dirname, "delaunay/index.html"),
+				tessellation: resolve(import.meta.dirname, "tessellation/index.html"),
 			},
 		},
 	},

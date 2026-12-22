@@ -100,6 +100,7 @@ canvas:active {
 	opacity: 0.45;
 }
 
+#sound,
 #sound {
 	position: fixed;
 	left: clamp(1.25rem, 4vw, 3rem);
@@ -116,10 +117,198 @@ canvas:active {
 	transition: opacity 0.3s ease;
 }
 
+#voice {
+	left: calc(clamp(1.25rem, 4vw, 3rem) + 7rem);
+}
+
 #sound:hover,
 #sound:focus-visible,
 #sound[aria-pressed="true"] {
 	opacity: 0.9;
+}
+
+#turn {
+	display: flex;
+	gap: 1.5rem;
+	margin-top: 0.8rem;
+	pointer-events: auto;
+}
+
+#turn button {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.7rem;
+	letter-spacing: 0.08em;
+	color: inherit;
+	cursor: pointer;
+	opacity: 0.55;
+	transition: opacity 0.3s ease;
+}
+
+/* The algorithm of a scene, opened from its caption. */
+#code {
+	max-height: 45vh;
+	margin: 0.9rem 0 0;
+	overflow: auto;
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.7rem;
+	line-height: 1.55;
+	opacity: 0.8;
+	pointer-events: auto;
+	user-select: text;
+}
+
+/* The row of switches on the tessellation page. */
+#controls {
+	position: fixed;
+	left: clamp(1.25rem, 4vw, 3rem);
+	top: clamp(1.25rem, 4vw, 2.75rem);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.4rem;
+	max-width: 70vw;
+}
+
+#controls #sound {
+	position: static;
+}
+
+#controls button {
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.7rem;
+	letter-spacing: 0.08em;
+	color: inherit;
+	cursor: pointer;
+	opacity: 0.5;
+	transition: opacity 0.3s ease;
+}
+
+/* Sixteen steps of a sequence, over the keyboard. */
+#steps {
+	position: fixed;
+	right: clamp(1.25rem, 4vw, 3rem);
+	bottom: calc(clamp(1.25rem, 4vw, 2.75rem) + 6.3rem);
+	display: flex;
+	gap: 2px;
+	width: min(30rem, calc(100vw - 2.5rem));
+	height: 1.7rem;
+	user-select: none;
+}
+
+#steps button {
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: 1px solid #16161a;
+	border-radius: 999px;
+	background: #16161a;
+	color: #ebe6d8;
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.6rem;
+	cursor: pointer;
+	opacity: 0.55;
+}
+
+@media (max-width: 900px) {
+	#steps {
+		top: calc(clamp(3rem, 9vw, 4.5rem) + 4.7rem);
+		bottom: auto;
+		left: 50%;
+		right: auto;
+		transform: translateX(-50%);
+	}
+}
+
+/* A keyboard for the scale of a tiling. */
+#keys {
+	position: fixed;
+	right: clamp(1.25rem, 4vw, 3rem);
+	bottom: calc(clamp(1.25rem, 4vw, 2.75rem) + 1.6rem);
+	display: flex;
+	gap: 2px;
+	width: min(30rem, calc(100vw - 2.5rem));
+	height: 4.2rem;
+	touch-action: none;
+	user-select: none;
+}
+
+#keys button {
+	flex: 1;
+	min-width: 0;
+	padding: 0 0 0.25rem;
+	border: 1px solid #16161a;
+	border-radius: 0 0 9px 9px;
+	background: #ebe6d8;
+	color: #16161a;
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.6rem;
+	line-height: 1;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	cursor: pointer;
+}
+
+#turn button:hover,
+#turn button:focus-visible {
+	opacity: 0.9;
+}
+
+#controls button:hover,
+#controls button:focus-visible,
+#controls button[aria-pressed="true"] {
+	opacity: 0.95;
+}
+
+#steps button:nth-child(4n + 1) {
+	border-color: #d1453a;
+}
+
+#steps button.on {
+	background: #ebe6d8;
+	color: #16161a;
+	opacity: 1;
+}
+
+#steps button.cursor {
+	box-shadow: 0 3px 0 #d1453a;
+}
+
+#steps button.at {
+	background: #f2c94c;
+	color: #16161a;
+	opacity: 1;
+}
+
+#keys button.sharp {
+	background: #16161a;
+	color: #ebe6d8;
+	margin-bottom: 1.3rem;
+}
+
+#keys button.home {
+	box-shadow: inset 0 -4px 0 #d1453a;
+}
+
+#keys button.down {
+	background: #f2c94c;
+	color: #16161a;
+}
+
+@media (max-width: 900px) {
+	#keys {
+		top: clamp(3rem, 9vw, 4.5rem);
+		bottom: auto;
+		left: 50%;
+		right: auto;
+		transform: translateX(-50%);
+	}
 }
 
 /* On the painted pages the caption is a flat label laid over the picture. */

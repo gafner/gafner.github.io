@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Tessellation</title>
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body class="label">
+    <canvas id="stage" aria-label="Tilings of the flat plane, of the hyperbolic plane and of hyperbolic space, each made by mirroring one small piece"></canvas>
+    <div id="caption">
+      <div id="counter"></div>
+      <h1 id="name">Tessellation</h1>
+      <p id="formula"></p>
+      <p id="live"></p>
+      <nav id="turn">
+        <button id="back" type="button">prev</button>
+        <button id="onward" type="button">next</button>
+        <button id="reveal" type="button" aria-expanded="false" aria-controls="code">show code</button>
+      </nav>
+      <pre id="code" hidden></pre>
+    </div>
+    <a id="elsewhere" href="/delaunay/">&larr; Delaunay</a>
+    <div id="controls">
+      <button id="sound" type="button" aria-pressed="false">sound: off</button>
+      <button id="voice" type="button">voice: sub</button>
+      <button id="scale" type="button">scale: equal</button>
+      <button id="wobble" type="button">wobble: off</button>
+      <button id="run" type="button" aria-pressed="false">seq: off</button>
+    </div>
+    <div id="steps"></div>
+    <div id="keys"></div>
+    <div id="hint">hover or keys: play &middot; pointer height: filter &middot; click: repaint &middot; drag: move &middot; arrows: next</div>
+    <script type="module" src="/src/tessellation/main.ts"></script>
+  </body>
+</html>

@@ -34,6 +34,25 @@ Drawn as paint on canvas instead of light: an endless A* search over a world
 that keeps zooming out at `/endless/`, and a Delaunay triangulation growing
 point by point at `/delaunay/`.
 
+## Tessellation
+
+`/tessellation/`: tilings made by mirroring one small piece. Flat triangle
+tilings and the uniform tilings one triangle gives, the rhombitriheptagonal
+tiling and its dual in the hyperbolic disk, and a flight through four
+honeycombs of hyperbolic space ({3,5,3}, {5,3,4}, {4,3,5}, {5,3,5}), each with
+fifty generated looks. The eye flies the way the pointer turns it. The shapes drift all the time. Hover a tile to play it, click to
+ring it, change the shape and send new colours out from it, drag to move the plane; in the honeycombs the pointer turns the eye.
+The keyboard on the page (and the letter keys) plays the scene's scale on a
+subtractive synth voice (a sub bass or an acid line), and a held key lights
+every tile on that step. The scale can be the octave in equal steps, the
+overtones N to 2N, or their mirror image, the undertones. A 16-step sequencer
+starts on the Euclidean rhythm of the tiling's number; click a step to turn
+it on or off and pick it, then play keys to write notes into it. The filter
+follows the height of the pointer and can wobble once or N times a bar.
+Each scene is played on a scale with as many equal steps to the octave as the
+tiling has turns about its main point (6, 12, 8, 7, 5). Arrow keys or the
+prev and next buttons move between scenes.
+
 ## Road maps
 
 A* on real roads with freeways off limits: the lower 48 states at `/usa/` and
