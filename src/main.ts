@@ -1,3 +1,4 @@
+import "./site";
 import { createTrajectoryTexture } from "./attractors";
 import { requireElement, showFailure } from "./dom";
 import { createProgram } from "./gl";

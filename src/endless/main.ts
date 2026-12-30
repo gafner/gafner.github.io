@@ -1,3 +1,4 @@
+import "../site";
 import { requireElement, showFailure } from "../dom";
 import { createHeap, type Heap } from "../graphs/heap";
 import { createRandom } from "../random";

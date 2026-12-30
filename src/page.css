@@ -72,24 +72,6 @@ canvas:active {
 	}
 }
 
-#elsewhere {
-	position: fixed;
-	right: clamp(1.25rem, 4vw, 3rem);
-	top: clamp(1.25rem, 4vw, 2.75rem);
-	font-family: ui-monospace, "SF Mono", Menlo, monospace;
-	font-size: 0.7rem;
-	letter-spacing: 0.08em;
-	color: inherit;
-	text-decoration: none;
-	opacity: 0.4;
-	transition: opacity 0.3s ease;
-}
-
-#elsewhere:hover,
-#elsewhere:focus-visible {
-	opacity: 0.9;
-}
-
 #live {
 	margin: 0.5rem 0 0;
 	font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -409,9 +391,6 @@ canvas:active {
 #panel a {
 	color: inherit;
 }
-#panel #elsewhere {
-	position: static;
-}
 #pickers {
 	display: grid;
 	gap: 0.4rem;
@@ -506,4 +485,67 @@ canvas:active {
 		width: 100%;
 		max-height: 45vh;
 	}
+}
+
+/* The menu of pages, in a corner of every page. See site.ts. */
+#elsewhere {
+	position: fixed;
+	z-index: 5;
+	right: clamp(1.25rem, 4vw, 3rem);
+	top: clamp(1.25rem, 4vw, 2.75rem);
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.7rem;
+	letter-spacing: 0.08em;
+	text-align: right;
+}
+
+#elsewhere summary {
+	list-style: none;
+	cursor: pointer;
+	opacity: 0.45;
+	transition: opacity 0.3s ease;
+}
+
+#elsewhere summary::-webkit-details-marker {
+	display: none;
+}
+
+#elsewhere div {
+	display: grid;
+	gap: 0.55rem;
+	margin-top: 0.6rem;
+	padding: 0.9rem 1rem;
+	border-radius: 0.8rem;
+	background: #16161a;
+	text-align: left;
+}
+
+#elsewhere a {
+	color: #ebe6d8;
+	text-decoration: none;
+	opacity: 0.6;
+}
+
+#elsewhere summary:hover,
+#elsewhere summary:focus-visible,
+#elsewhere[open] summary {
+	opacity: 0.95;
+}
+
+#elsewhere a:hover,
+#elsewhere a:focus-visible,
+#elsewhere a[aria-current] {
+	opacity: 1;
+}
+
+#elsewhere a[aria-current]::before {
+	content: "> ";
+}
+
+#panel #elsewhere {
+	position: static;
+	text-align: left;
+}
+#panel #elsewhere div {
+	padding: 0.6rem 0 0;
 }

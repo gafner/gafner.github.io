@@ -1,3 +1,4 @@
+import "../site";
 import { requireElement, showFailure } from "../dom";
 import {
 	BLACK,

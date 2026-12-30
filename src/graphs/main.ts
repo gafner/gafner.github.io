@@ -1,3 +1,4 @@
+import "../site";
 import { requireElement, showFailure } from "../dom";
 import { createProgram } from "../gl";
 import { createRandom } from "../random";
