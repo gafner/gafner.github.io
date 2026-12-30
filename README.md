@@ -34,13 +34,30 @@ Drawn as paint on canvas instead of light: an endless A* search over a world
 that keeps zooming out at `/endless/`, and a Delaunay triangulation growing
 point by point at `/delaunay/`.
 
+## Simulation
+
+`/simulation/`: simple rules, each run in a box and left to get on with it.
+The Game of Life three ways: flat, with its generations stacked into a tower,
+and in three dimensions; Langton's ant the same three ways; a sandpile cut in half to show its inside; growth by sticking;
+reaction and diffusion; slime mould; a tree growing toward food; a flock;
+gravity; cloth. Each run restarts into its next variation and palette when it
+has nothing more to show. Click to stir, drag to turn the box, `r` to
+restart. The runs play their own notes on the tessellation page's synth.
+
+Every page has a menu of all the pages in its corner. Visits are counted with
+Cloudflare Web Analytics (no cookies), on the live site only.
+
 ## Tessellation
 
 `/tessellation/`: tilings made by mirroring one small piece. Flat triangle
 tilings and the uniform tilings one triangle gives, the rhombitriheptagonal
 tiling and its dual in the hyperbolic disk, and a flight through four
 honeycombs of hyperbolic space ({3,5,3}, {5,3,4}, {4,3,5}, {5,3,5}), each with
-fifty generated looks. The eye flies the way the pointer turns it. The shapes drift all the time. Hover a tile to play it, click to
+fifty generated looks. Then three ways of cutting a box up by a cloud of
+drifting points: Delaunay tetrahedra with the empty ball of one shown as
+glass, an octree of cubes, and the cells of nearest points under four
+measures of distance (taxi, straight, between, cube); hover a point to play
+it, drag to turn the box. The eye flies the way the pointer turns it. The shapes drift all the time. Hover a tile to play it, click to
 ring it, change the shape and send new colours out from it, drag to move the plane; in the honeycombs the pointer turns the eye.
 The keyboard on the page (and the letter keys) plays the scene's scale on a
 subtractive synth voice (a sub bass or an acid line), and a held key lights

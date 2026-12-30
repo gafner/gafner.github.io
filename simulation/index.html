@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Simulation</title>
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body class="label">
+    <canvas id="stage" aria-label="Simple rules run in a box: cells that live and die, ants, sand, growth, flocks, gravity and cloth"></canvas>
+    <div id="caption">
+      <div id="counter"></div>
+      <h1 id="name">Simulation</h1>
+      <p id="formula"></p>
+      <p id="live"></p>
+      <nav id="turn">
+        <button id="back" type="button">prev</button>
+        <button id="onward" type="button">next</button>
+        <button id="again" type="button">restart</button>
+        <button id="reveal" type="button" aria-expanded="false" aria-controls="code">show code</button>
+      </nav>
+      <pre id="code" hidden></pre>
+    </div>
+    <details id="elsewhere"><summary>menu</summary></details>
+    <div id="controls">
+      <button id="sound" type="button" aria-pressed="false">sound: off</button>
+      <button id="voice" type="button">voice: sub</button>
+      <button id="scale" type="button">scale: equal</button>
+    </div>
+    <div id="hint">click: stir &middot; drag: turn &middot; arrows: next</div>
+    <script type="module" src="/src/simulation/main.ts"></script>
+  </body>
+</html>

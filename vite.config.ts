@@ -1,8 +1,7 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
-// One page per piece: particles at /, graphs at /graphs/, the endless
-// search at /endless/.
+// One page per piece. A new page is added here and to PAGES in src/site.ts.
 export default defineConfig({
 	appType: "mpa",
 	build: {
@@ -15,6 +14,7 @@ export default defineConfig({
 				europe: resolve(import.meta.dirname, "europe/index.html"),
 				delaunay: resolve(import.meta.dirname, "delaunay/index.html"),
 				tessellation: resolve(import.meta.dirname, "tessellation/index.html"),
+				simulation: resolve(import.meta.dirname, "simulation/index.html"),
 			},
 		},
 	},
