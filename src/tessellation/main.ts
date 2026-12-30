@@ -1,11 +1,35 @@
 // Tessellation: one small piece and a few mirrors, repeated for ever. Flat
 // tilings first, then the hyperbolic plane in a disk, then the view from
-// inside two honeycombs of hyperbolic space.
+// inside honeycombs of hyperbolic space, and last a box cut up by a cloud
+// of points.
 
+import "../site";
 import { requireElement, showFailure } from "../dom";
 import { createProgram } from "../gl";
 import { createChime, SCALES, type Scale } from "./chime";
-import { planeCode, spaceCode } from "./explain";
+import {
+	type Cloud,
+	cloudOf,
+	cubesOf,
+	delaunayOf,
+	leafAt,
+	type Mist,
+	MOST_CORNERS,
+	MOST_EDGES,
+	MOST_POINTS,
+	mistsOf,
+	pointsAt,
+	screenOf,
+	viewOf,
+} from "./cloud";
+import {
+	cellsCode,
+	octreeCode,
+	planeCode,
+	spaceCode,
+	tetrahedraCode,
+} from "./explain";
+import { type Colour, PALETTES, type Palette } from "./palettes";
 import {
 	carry,
 	drift,
@@ -25,7 +49,7 @@ import {
 	type Vec3,
 } from "./plane";
 import { type Cell, LENGTH, seedPattern } from "./sequence";
-import { PLANE, SPACE, VERTEX } from "./shaders";
+import { CELLS, OCTREE, PLANE, SPACE, TETRAHEDRA, VERTEX } from "./shaders";
 import {
 	type Frame,
 	type Honeycomb,
@@ -35,87 +59,6 @@ import {
 	START,
 } from "./space";
 import { type Solid, variationsOf } from "./variations";
-
-type Colour = Vec3;
-
-// A set of colours: three for the faces, one for lines and gaps, one for
-// dots, and the ground the hyperbolic disk or a honeycomb sits on. A click
-// moves a scene on to the next set.
-type Palette = {
-	faces: [Colour, Colour, Colour];
-	ink: Colour;
-	dot: Colour;
-	ground: Colour;
-};
-
-const PALETTES: Palette[] = [
-	// Poster: orange, magenta and mustard on cream.
-	{
-		faces: [
-			[0.95, 0.45, 0.1],
-			[0.85, 0.1, 0.45],
-			[0.93, 0.72, 0.15],
-		],
-		ink: [0.2, 0.08, 0.05],
-		dot: [0.96, 0.9, 0.76],
-		ground: [0.96, 0.9, 0.76],
-	},
-	// Kitchen: avocado, harvest gold and burnt orange.
-	{
-		faces: [
-			[0.45, 0.52, 0.15],
-			[0.89, 0.66, 0.13],
-			[0.8, 0.35, 0.1],
-		],
-		ink: [0.22, 0.13, 0.06],
-		dot: [0.95, 0.89, 0.74],
-		ground: [0.95, 0.89, 0.74],
-	},
-	// Ballroom: purple, hot pink and turquoise on night.
-	{
-		faces: [
-			[0.42, 0.15, 0.6],
-			[0.97, 0.3, 0.55],
-			[0.1, 0.7, 0.68],
-		],
-		ink: [0.12, 0.05, 0.2],
-		dot: [0.98, 0.83, 0.3],
-		ground: [0.12, 0.05, 0.2],
-	},
-	// Cartoon: yellow, blue and red.
-	{
-		faces: [
-			[0.98, 0.83, 0.1],
-			[0.1, 0.35, 0.75],
-			[0.88, 0.18, 0.15],
-		],
-		ink: [0.1, 0.1, 0.25],
-		dot: [0.97, 0.93, 0.82],
-		ground: [0.97, 0.93, 0.82],
-	},
-	// Lava lamp.
-	{
-		faces: [
-			[0.95, 0.3, 0.12],
-			[0.98, 0.62, 0.1],
-			[0.4, 0.08, 0.3],
-		],
-		ink: [0.16, 0.04, 0.1],
-		dot: [0.98, 0.83, 0.3],
-		ground: [0.16, 0.04, 0.1],
-	},
-	// Lounge: olive, teal and cream on brown.
-	{
-		faces: [
-			[0.5, 0.5, 0.2],
-			[0.05, 0.5, 0.5],
-			[0.95, 0.88, 0.7],
-		],
-		ink: [0.25, 0.14, 0.08],
-		dot: [0.95, 0.45, 0.1],
-		ground: [0.3, 0.16, 0.08],
-	},
-];
 
 // Where the generating point sits, as its distances to the three mirrors,
 // and what tiling that gives.
@@ -164,7 +107,18 @@ type SpaceScene = {
 	steps: number;
 };
 
-type Scene = PlaneScene | SpaceScene;
+// Points drifting in a box, and one way of cutting the box up by them.
+type CloudScene = {
+	kind: "cloud";
+	form: "octree" | "tetrahedra" | "cells";
+	name: string;
+	formula: string;
+	cloud: Cloud;
+	looks: Mist[];
+	steps: number;
+};
+
+type Scene = PlaneScene | SpaceScene | CloudScene;
 
 const pick = <Item>(list: readonly Item[], index: number): Item => {
 	const item = list[index];
@@ -405,6 +359,33 @@ const SCENES: Scene[] = [
 		looks: variationsOf(VARIATIONS, PALETTES.length, 535),
 		steps: 10,
 	},
+	{
+		kind: "cloud",
+		form: "tetrahedra",
+		name: "Delaunay tetrahedra",
+		formula: "four points join when the ball through them is empty",
+		cloud: cloudOf(41),
+		looks: mistsOf(VARIATIONS, PALETTES.length, 411, MOST_CORNERS),
+		steps: 4,
+	},
+	{
+		kind: "cloud",
+		form: "octree",
+		name: "Octree",
+		formula: "with cubes: a cube holding too many points is cut into eight",
+		cloud: cloudOf(88),
+		looks: mistsOf(VARIATIONS, PALETTES.length, 888, MOST_POINTS),
+		steps: 8,
+	},
+	{
+		kind: "cloud",
+		form: "cells",
+		name: "Cells of nearest points",
+		formula: "each point owns the room nearest it, by four kinds of distance",
+		cloud: cloudOf(66),
+		looks: mistsOf(VARIATIONS, PALETTES.length, 666, 16),
+		steps: 6,
+	},
 ];
 
 const HOLD_SECONDS = 3.2;
@@ -467,8 +448,12 @@ const paletteOf = (scene: PlaneScene, clicks: number): Palette =>
 const lookOf = (scene: SpaceScene, clicks: number): Solid =>
 	pick(scene.looks, clicks % scene.looks.length);
 
-const spacePaint = (scene: SpaceScene, clicks: number): SpacePaint => {
-	const palette = pick(PALETTES, lookOf(scene, clicks).palette);
+const spacePaint = (
+	scene: SpaceScene | CloudScene,
+	clicks: number,
+): SpacePaint => {
+	const looks: readonly { palette: number }[] = scene.looks;
+	const palette = pick(PALETTES, pick(looks, clicks % looks.length).palette);
 	return { faces: palette.faces, deep: palette.ground };
 };
 
@@ -485,6 +470,16 @@ const swayed = (scene: PlaneScene, weights: Vec3, seconds: number): Vec3 => {
 	];
 };
 
+const codeOf = (scene: Scene): string => {
+	if (scene.kind === "plane") {
+		return planeCode(scene.triangle.turns, scene.steps);
+	}
+	if (scene.kind === "space") return spaceCode(scene.honeycomb.symbol);
+	if (scene.form === "octree") return octreeCode();
+	if (scene.form === "tetrahedra") return tetrahedraCode();
+	return cellsCode();
+};
+
 const same = (left: Vec3, right: Vec3): boolean =>
 	left.every((value, axis) => value === right[axis]);
 
@@ -493,6 +488,21 @@ const SHAPE_SECONDS = 1.4;
 const TURN_SECONDS = 9;
 
 const TRAIL = 5;
+
+// The cloud: how far off the eye circles, its lens, how fast it circles by
+// itself, and how near the pointer must come to a point to pick it.
+const CLOUD_DISTANCE = 5.6;
+const CLOUD_LIFT = 0.13;
+const CLOUD_FOCAL = 1.5;
+const ORBIT_SPEED = 0.11;
+const PICK_REACH = 0.06;
+
+const MEASURES: Record<number, string> = {
+	1: "taxi distance",
+	2: "straight distance",
+	4: "between round and square",
+	16: "cube distance",
+};
 
 const start = (): void => {
 	const canvas = requireElement<HTMLCanvasElement>("stage");
@@ -515,6 +525,11 @@ const start = (): void => {
 	}
 	const plane = createProgram(gl, VERTEX, PLANE);
 	const space = createProgram(gl, VERTEX, SPACE);
+	const clouds = {
+		octree: createProgram(gl, VERTEX, OCTREE),
+		tetrahedra: createProgram(gl, VERTEX, TETRAHEDRA),
+		cells: createProgram(gl, VERTEX, CELLS),
+	};
 	gl.bindVertexArray(gl.createVertexArray());
 	const chime = createChime();
 
@@ -544,6 +559,11 @@ const start = (): void => {
 	let crossed = 0;
 	let repaint = 1;
 	let spaceFrom: SpacePaint | null = null;
+	// The cloud: where the eye is on its circle, what the cloud is built of
+	// just now, and the point under the pointer with its note.
+	let orbit: [number, number] = [0.6, 0.35];
+	let mist: Mist | null = null;
+	let pointed: { index: number; step: number } | null = null;
 	// The pointer, in CSS pixels from the corner of the canvas.
 	let pointerAt: [number, number] | null = null;
 	let pointerDown = false;
@@ -680,10 +700,7 @@ const start = (): void => {
 		counterLabel.textContent = `${index + 1} / ${SCENES.length}`;
 		nameLabel.textContent = scene.name;
 		formulaLabel.textContent = scene.formula;
-		codeBlock.textContent =
-			scene.kind === "plane"
-				? planeCode(scene.triangle.turns, scene.steps)
-				: spaceCode(scene.honeycomb.symbol);
+		codeBlock.textContent = codeOf(scene);
 		caption.classList.remove("changing");
 	};
 
@@ -699,6 +716,9 @@ const start = (): void => {
 		trail = [];
 		shape = null;
 		solid = null;
+		mist = null;
+		pointed = null;
+		orbit = [0.6, 0.35];
 		frame = START;
 		boost = 0;
 		crossed = 0;
@@ -902,7 +922,7 @@ const start = (): void => {
 			: stop.label;
 	};
 
-	const spaceShown = (scene: SpaceScene): SpacePaint => {
+	const spaceShown = (scene: SpaceScene | CloudScene): SpacePaint => {
 		const toward = spacePaint(scene, clicks);
 		const from = spaceFrom ?? toward;
 		const share = eased(repaint);
@@ -1009,6 +1029,158 @@ const start = (): void => {
 		return `look ${(clicks % scene.looks.length) + 1} of ${scene.looks.length}, ${crossed} walls crossed`;
 	};
 
+	const drawCloud = (
+		scene: CloudScene,
+		seconds: number,
+		elapsed: number,
+	): string => {
+		resize(Math.min(window.devicePixelRatio, SPACE_PIXEL_RATIO));
+		repaint = Math.min(repaint + elapsed / REPAINT_SECONDS, 1);
+		// The cloud eases toward its present look.
+		const wanted = pick(scene.looks, clicks % scene.looks.length);
+		const from = mist ?? wanted;
+		const rate = Math.min(elapsed * 1.8, 1);
+		const near = (now: number, goal: number): number =>
+			now + (goal - now) * rate;
+		const built: Mist = {
+			...wanted,
+			radius: near(from.radius, wanted.radius),
+			ball: near(from.ball, wanted.ball),
+			fog: near(from.fog, wanted.fog),
+			flow: near(from.flow, wanted.flow),
+			inset: near(from.inset, wanted.inset),
+			power: from.power * (wanted.power / from.power) ** rate,
+		};
+		mist = built;
+		if (!pointerDown) orbit = [orbit[0] + ORBIT_SPEED * elapsed, orbit[1]];
+		const view = viewOf(orbit[0], orbit[1], CLOUD_DISTANCE);
+		const points = pointsAt(scene.cloud, built.count, seconds);
+		const network = scene.form === "tetrahedra" ? delaunayOf(points) : null;
+
+		// A point's note: which eighth of its parent its cube is, how many
+		// edges meet at it, or simply which point it is.
+		const stepOf = (point: number): number => {
+			if (scene.form === "octree") {
+				return leafAt(points, built.capacity, pick(points, point)).octant;
+			}
+			if (!network) return point;
+			return network.edges.filter((edge) => edge.includes(point)).length;
+		};
+		const least = Math.max(
+			Math.min(canvas.clientWidth, canvas.clientHeight),
+			1,
+		);
+		const aim: [number, number] | null = pointerAt
+			? [
+					(pointerAt[0] - canvas.clientWidth / 2) / least,
+					(canvas.clientHeight / 2 - pointerAt[1]) / least - CLOUD_LIFT,
+				]
+			: null;
+		const gaps = points.map((point) => {
+			const shown = screenOf(view, CLOUD_FOCAL, point);
+			return aim ? Math.hypot(shown[0] - aim[0], shown[1] - aim[1]) : 1;
+		});
+		const closest = gaps.indexOf(Math.min(...gaps));
+		const before = pointed;
+		pointed =
+			pick(gaps, closest) < PICK_REACH
+				? { index: closest, step: stepOf(closest) }
+				: null;
+		if (pointed && pointerAt && pointed.index !== before?.index) {
+			chime.note(pointed.step, scene.steps, panOf(pointerAt));
+		}
+		// A held key, or the step of the sequence sounding, lights a point too.
+		const playing = running ? pattern[sounding] : undefined;
+		const keyed = held.at(-1) ?? (playing?.on ? playing.step : undefined);
+		const lit =
+			pointed?.index ?? (keyed === undefined ? -1 : keyed % points.length);
+
+		const paint = spaceShown(scene);
+		const palette = pick(PALETTES, built.palette);
+		showGround(paint.deep);
+		const night = paint.deep[0] + paint.deep[1] + paint.deep[2] < 1.2;
+		const program = clouds[scene.form];
+		const swell = (speed: number, depth: number): number =>
+			1 + depth * Math.sin(seconds * speed);
+		gl.useProgram(program.handle);
+		gl.uniform2f(program.uniform("uResolution"), canvas.width, canvas.height);
+		gl.uniform3fv(program.uniform("uEye"), view.eye);
+		gl.uniform3fv(program.uniform("uRight"), view.right);
+		gl.uniform3fv(program.uniform("uUp"), view.up);
+		gl.uniform3fv(program.uniform("uForward"), view.forward);
+		gl.uniform1f(program.uniform("uFocal"), CLOUD_FOCAL);
+		gl.uniform1f(program.uniform("uLift"), CLOUD_LIFT);
+		gl.uniform1f(program.uniform("uTime"), seconds);
+		gl.uniform3fv(program.uniform("uPoints"), points.flat());
+		gl.uniform1i(program.uniform("uCount"), points.length);
+		gl.uniform1i(program.uniform("uLit"), lit);
+		gl.uniform1f(program.uniform("uRadius"), built.radius * swell(0.9, 0.3));
+		gl.uniform1f(program.uniform("uBall"), built.ball * swell(0.7, 0.25));
+		gl.uniform1f(program.uniform("uFog"), built.fog);
+		gl.uniform1f(program.uniform("uFlow"), built.flow);
+		gl.uniform3fv(program.uniform("uPaint"), paint.faces.flat());
+		gl.uniform3fv(program.uniform("uDeep"), paint.deep);
+		gl.uniform3fv(program.uniform("uDot"), night ? palette.dot : palette.ink);
+		const look = `look ${(clicks % scene.looks.length) + 1} of ${scene.looks.length}`;
+		if (scene.form === "octree") {
+			gl.uniform1i(program.uniform("uCapacity"), built.capacity);
+			gl.uniform1f(program.uniform("uInset"), built.inset * swell(0.4, 0.5));
+			gl.uniform1f(program.uniform("uBlock"), built.block);
+			const { cubes, deepest } = cubesOf(points, built.capacity);
+			return `${cubes} cubes, ${deepest} cuts deep, ${look}`;
+		}
+		if (!network) {
+			gl.uniform1f(program.uniform("uPower"), built.power);
+			gl.uniform1f(
+				program.uniform("uSlack"),
+				built.power >= 2 ? 1 : 3 ** (1 / built.power - 0.5),
+			);
+			return `${points.length} cells, ${MEASURES[wanted.power] ?? ""}, ${look}`;
+		}
+		// One tetrahedron at a time shows its empty ball: one at the lit
+		// point if there is one, and a new one every few seconds.
+		// A flat sliver's ball is too big to see, so those are passed over.
+		const mine = network.tetrahedra.filter(
+			(tetrahedron) =>
+				tetrahedron.ball.radius < 1.4 &&
+				(lit < 0 || tetrahedron.corners.includes(lit)),
+		);
+		const chosen = mine[Math.floor(seconds / 2.5) % Math.max(mine.length, 1)];
+		const shownEdges = network.edges.slice(0, MOST_EDGES);
+		gl.uniform1i(program.uniform("uEdges"), shownEdges.length);
+		gl.uniform3fv(
+			program.uniform("uFrom"),
+			shownEdges.flatMap((edge) => pick(points, edge[0])),
+		);
+		gl.uniform3fv(
+			program.uniform("uTo"),
+			shownEdges.flatMap((edge) => pick(points, edge[1])),
+		);
+		gl.uniform1fv(
+			program.uniform("uGlow"),
+			shownEdges.map((edge) =>
+				chosen?.corners.includes(edge[0]) && chosen.corners.includes(edge[1])
+					? 1
+					: 0,
+			),
+		);
+		gl.uniform4fv(
+			program.uniform("uSphere"),
+			chosen ? [...chosen.ball.centre, chosen.ball.radius] : [0, 0, 0, 0],
+		);
+		return `${network.tetrahedra.length} tetrahedra, ${network.edges.length} edges, ${look}`;
+	};
+
+	const drawScene = (
+		scene: Scene,
+		seconds: number,
+		elapsed: number,
+	): string => {
+		if (scene.kind === "plane") return drawPlane(scene, seconds, elapsed);
+		if (scene.kind === "space") return drawSpace(scene, seconds, elapsed);
+		return drawCloud(scene, seconds, elapsed);
+	};
+
 	// The shapes a click takes a plane scene through, starting from its own.
 	const shapesOf = (scene: PlaneScene): Vec3[] => {
 		const list = scene.cells ? CUTS : TOUR;
@@ -1027,7 +1199,7 @@ const start = (): void => {
 	const turn = (tile: Tile | null): void => {
 		const scene = pick(SCENES, index);
 		turnedStamp = lastStamp;
-		if (scene.kind === "space") {
+		if (scene.kind !== "plane") {
 			spaceFrom = spaceShown(scene);
 			clicks += 1;
 			repaint = 0;
@@ -1050,7 +1222,7 @@ const start = (): void => {
 	// The tile in the middle of the picture, for a turn nobody clicked.
 	const middleTile = (): Tile | null => {
 		const scene = pick(SCENES, index);
-		if (scene.kind === "space") return null;
+		if (scene.kind !== "plane") return null;
 		return tileUnder(
 			scene,
 			[canvas.clientWidth / 2, canvas.clientHeight / 2],
@@ -1065,10 +1237,7 @@ const start = (): void => {
 		if (stamp - turnedStamp > TURN_SECONDS * 1000) turn(middleTile());
 		const scene = pick(SCENES, index);
 		const seconds = Math.max((stamp - sceneStart) / 1000, 0);
-		const label =
-			scene.kind === "plane"
-				? drawPlane(scene, seconds, elapsed)
-				: drawSpace(scene, seconds, elapsed);
+		const label = drawScene(scene, seconds, elapsed);
 		gl.viewport(0, 0, canvas.width, canvas.height);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 		runSequence(scene.steps);
@@ -1103,6 +1272,11 @@ const start = (): void => {
 			chime.chord(crossed % scene.steps, scene.steps, panOf(at));
 			return;
 		}
+		if (scene.kind === "cloud") {
+			turn(null);
+			chime.chord(pointed?.step ?? 0, scene.steps, panOf(at));
+			return;
+		}
 		// A tap can land before any frame has seen the pointer.
 		const tile = tileUnder(
 			scene,
@@ -1133,6 +1307,12 @@ const start = (): void => {
 			dragged = true;
 		}
 		const scene = pick(SCENES, index);
+		if (scene.kind === "cloud") {
+			orbit = [
+				orbit[0] - (at[0] - from[0]) * 0.008,
+				Math.min(Math.max(orbit[1] + (at[1] - from[1]) * 0.008, -1.3), 1.3),
+			];
+		}
 		if (scene.kind !== "plane") return;
 		const held = pointAt(scene, from);
 		const now = pointAt(scene, at);

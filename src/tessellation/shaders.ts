@@ -386,3 +386,268 @@ void main() {
 	paint = paint * (0.22 + 0.78 * lit) + 0.3 * pow(lit, 24.0);
 	colour = aged(mix(paint, uDeep, 1.0 - exp(-uFog * travelled)), at);
 }`;
+
+// The three pictures of a cloud of points in a box. See cloud.ts. Each is
+// walked through by a ray as the honeycombs are, in ordinary flat space;
+// they differ only in thing(), which says how far a place is from the
+// nearest bar or ball, what that is (nearest) and whether it is lit (lit).
+const CLOUD_HEAD = `#version 300 es
+precision highp float;
+uniform vec2 uResolution;
+uniform vec3 uEye;
+uniform vec3 uRight;
+uniform vec3 uUp;
+uniform vec3 uForward;
+uniform float uFocal;
+uniform float uLift;
+uniform float uTime;
+uniform vec3 uPoints[32];
+uniform int uCount;
+uniform int uLit;
+uniform float uRadius;
+uniform float uBall;
+uniform float uFog;
+uniform float uFlow;
+uniform vec3 uPaint[3];
+uniform vec3 uDeep;
+uniform vec3 uDot;
+out vec4 colour;
+
+float nearest = 0.0;
+bool lit = false;
+// The furthest a ray may go from here before it must ask again.
+float room = 1e9;
+
+float most(vec3 parts) {
+	return max(parts.x, max(parts.y, parts.z));
+}
+
+vec3 shade(float slot) {
+	float base = floor(slot);
+	float part = smoothstep(0.3, 0.7, slot - base);
+	return mix(uPaint[int(mod(base, 3.0))], uPaint[int(mod(base + 1.0, 3.0))], part);
+}
+
+float speck(vec2 seed) {
+	return fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+vec4 aged(vec3 paint, vec2 at) {
+	float grain = speck(gl_FragCoord.xy + 37.0 * floor(uTime * 24.0)) - 0.5;
+	paint *= mix(1.0, 0.65, smoothstep(0.35, 0.95, length(at)));
+	return vec4(paint + 0.07 * grain, 1.0);
+}
+`;
+
+const CLOUD_TAIL = `
+void main() {
+	vec2 at = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
+	// The box sits above the middle of the screen, clear of the caption.
+	vec3 ray = normalize(at.x * uRight + (at.y - uLift) * uUp + uFocal * uForward);
+	// Everything lies in a ball about the middle; a ray that misses it sees
+	// only the ground.
+	float middle = -dot(uEye, ray);
+	float miss = dot(uEye, uEye) - middle * middle;
+	if (miss > 3.3) {
+		colour = aged(veil(uDeep, ray, 1e9), at);
+		return;
+	}
+	float within = sqrt(3.3 - miss);
+	float travelled = max(middle - within, 0.0);
+	float far = middle + within;
+	bool struck = false;
+	vec3 place = uEye;
+	for (int stride = 0; stride < 110; stride++) {
+		place = uEye + travelled * ray;
+		float reach = thing(place);
+		if (reach < 0.0015) {
+			struck = true;
+			break;
+		}
+		travelled += min(reach, room);
+		if (travelled > far) break;
+	}
+	if (!struck) {
+		colour = aged(veil(uDeep, ray, 1e9), at);
+		return;
+	}
+	float kind = nearest;
+	bool glowing = lit;
+	// The way out of the thing: four tries about the place struck.
+	vec2 nudge = vec2(1.0, -1.0) * 0.0015;
+	vec3 slope = normalize(
+		nudge.xyy * thing(place + nudge.xyy) +
+		nudge.yyx * thing(place + nudge.yyx) +
+		nudge.yxy * thing(place + nudge.yxy) +
+		nudge.xxx * thing(place + nudge.xxx));
+	float bright = clamp(-dot(slope, ray), 0.0, 1.0);
+	float depth = travelled - (middle - within);
+	vec3 paint = shade(kind + (uFlow > 0.0 ? depth * uFlow - uTime * 0.15 : 0.0));
+	paint = glowing ? mix(paint, uDot, 0.8) : paint;
+	paint = paint * (0.22 + 0.78 * bright) + 0.3 * pow(bright, 24.0);
+	paint = mix(paint, uDeep, 1.0 - exp(-uFog * depth));
+	colour = aged(veil(paint, ray, travelled), at);
+}`;
+
+// The balls on the points, common to all three.
+const CLOUD_BALLS = `
+float balls(vec3 place) {
+	float reach = 1e9;
+	for (int index = 0; index < 32; index++) {
+		if (index >= uCount) break;
+		float ball = length(place - uPoints[index]) - uBall;
+		if (ball < reach) {
+			reach = ball;
+			lit = index == uLit;
+		}
+	}
+	return reach;
+}
+`;
+
+const NO_VEIL = `
+vec3 veil(vec3 paint, vec3 ray, float limit) {
+	return paint;
+}
+`;
+
+// An octree: a cube that holds more points than it may is cut into eight.
+// Each cube is drawn a little inside its own room, as a frame or a block.
+export const OCTREE = `${CLOUD_HEAD}
+uniform int uCapacity;
+uniform float uInset;
+uniform float uBlock;
+${CLOUD_BALLS}${NO_VEIL}
+// How far a place is from the twelve edges of a cube, given how far it is
+// from the middle of the cube along each axis.
+float frame(vec3 from, float size) {
+	vec3 past = from - size;
+	return min(
+		length(vec3(max(past.x, 0.0), past.y, past.z)),
+		min(length(vec3(past.x, max(past.y, 0.0), past.z)),
+			length(vec3(past.x, past.y, max(past.z, 0.0)))));
+}
+
+float thing(vec3 place) {
+	room = 1e9;
+	float dots = balls(place);
+	bool dotLit = lit;
+	nearest = 0.0;
+	vec3 outside = abs(place) - 1.0;
+	if (most(outside) > 0.0) {
+		room = length(max(outside, 0.0)) + 0.004;
+		return dots;
+	}
+	vec3 centre = vec3(0.0);
+	float span = 1.0;
+	float level = 0.0;
+	for (int depth = 0; depth < 5; depth++) {
+		int inside = 0;
+		for (int index = 0; index < 32; index++) {
+			if (index >= uCount) break;
+			if (most(abs(uPoints[index] - centre)) < span) inside++;
+		}
+		if (inside <= uCapacity) break;
+		span *= 0.5;
+		centre += span * (step(centre, place) * 2.0 - 1.0);
+		level += 1.0;
+	}
+	vec3 from = abs(place - centre);
+	room = span - most(from) + 0.004;
+	float size = span * (1.0 - uInset) - uRadius;
+	float core = size * 0.5;
+	float curve = size * 0.18;
+	vec3 past = from - (core - curve);
+	float cube = uBlock > 0.5
+		? length(max(past, 0.0)) + min(most(past), 0.0) - curve
+		: frame(from, size) - uRadius;
+	if (dots < cube) {
+		lit = dotLit;
+		return dots;
+	}
+	nearest = 1.0 + level;
+	lit = uLit >= 0 && most(abs(uPoints[max(uLit, 0)] - centre)) < span;
+	return cube;
+}
+${CLOUD_TAIL}`;
+
+// The cells of nearest points. Bars run where three cells meet, and lines
+// on the box where two do. Distance is the sum of the steps along the three
+// axes, each raised to a power, and the root taken: the power decides what
+// shape "everything at one distance" is, and so the shape of the cells.
+export const CELLS = `${CLOUD_HEAD}
+uniform float uPower;
+uniform float uSlack;
+${NO_VEIL}
+float measure(vec3 gap) {
+	vec3 parts = pow(abs(gap) + 1e-6, vec3(uPower));
+	return pow(parts.x + parts.y + parts.z, 1.0 / uPower);
+}
+
+float thing(vec3 place) {
+	float first = 1e9;
+	float second = 1e9;
+	float third = 1e9;
+	int owner = 0;
+	for (int index = 0; index < 32; index++) {
+		if (index >= uCount) break;
+		float gap = measure(place - uPoints[index]);
+		if (gap < first) owner = index;
+		third = min(third, max(second, gap));
+		second = min(second, max(first, gap));
+		first = min(first, gap);
+	}
+	vec3 outside = abs(place) - 1.0;
+	float box = length(max(outside, 0.0)) + min(most(outside), 0.0);
+	float bars = max((third - first) / (2.0 * uSlack) - uRadius, box);
+	float rim = max((second - first) / (2.0 * uSlack) - uRadius, abs(box) - uRadius);
+	float dots = (first - uBall) / uSlack;
+	float lines = min(bars, rim);
+	nearest = dots < lines ? 0.0 : 1.0 + float(owner);
+	lit = owner == uLit;
+	return min(dots, lines);
+}
+${CLOUD_TAIL}`;
+
+// Delaunay's tetrahedra, as their edges, with the empty ball of one of them
+// shown as glass. The edges are worked out off the screen; see cloud.ts.
+export const TETRAHEDRA = `${CLOUD_HEAD}
+uniform vec3 uFrom[66];
+uniform vec3 uTo[66];
+uniform float uGlow[66];
+uniform int uEdges;
+uniform vec4 uSphere;
+${CLOUD_BALLS}
+vec3 veil(vec3 paint, vec3 ray, float limit) {
+	if (uSphere.w <= 0.0) return paint;
+	vec3 from = uEye - uSphere.xyz;
+	float toward = dot(from, ray);
+	float inside = toward * toward - dot(from, from) + uSphere.w * uSphere.w;
+	if (inside <= 0.0) return paint;
+	float enter = -toward - sqrt(inside);
+	float leave = -toward + sqrt(inside);
+	if (enter > limit || leave < 0.0) return paint;
+	float through = (min(leave, limit) - max(enter, 0.0)) / (2.0 * uSphere.w);
+	float edge = pow(1.0 - sqrt(inside) / uSphere.w, 5.0);
+	return mix(paint, uDot, clamp(0.2 * through + 0.55 * edge, 0.0, 0.8));
+}
+
+float thing(vec3 place) {
+	room = 1e9;
+	float reach = balls(place);
+	nearest = 0.0;
+	for (int edge = 0; edge < 66; edge++) {
+		if (edge >= uEdges) break;
+		vec3 from = place - uFrom[edge];
+		vec3 along = uTo[edge] - uFrom[edge];
+		float share = clamp(dot(from, along) / dot(along, along), 0.0, 1.0);
+		float bar = length(from - along * share) - uRadius * (1.0 + 0.9 * uGlow[edge]);
+		if (bar < reach) {
+			reach = bar;
+			nearest = 1.0 + 1.6 * length(along);
+			lit = uGlow[edge] > 0.5;
+		}
+	}
+	return reach;
+}
+${CLOUD_TAIL}`;
