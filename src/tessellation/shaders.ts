@@ -7,6 +7,89 @@ void main() {
 	gl_Position = vec4(corner, 0.0, 1.0);
 }`;
 
+// What every picture on this page shares: the style it wears. See styles.ts.
+// seen() is where on the screen a pixel is taken to be, after the picture
+// has been cut into blocks and bent; aged() is the finish laid over the
+// colour; lighted() is how a solid thing takes the light.
+const STYLE = `
+uniform float uWarp;
+uniform float uRipple;
+uniform float uPixel;
+uniform float uGrain;
+uniform float uVignette;
+uniform float uLevels;
+uniform float uDither;
+uniform float uHalftone;
+uniform float uScan;
+uniform float uShading;
+
+float speck(vec2 seed) {
+	return fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// A soft cloud of values between 0 and 1.
+float cloud(vec2 place) {
+	vec2 cell = floor(place);
+	vec2 part = fract(place);
+	part = part * part * (3.0 - 2.0 * part);
+	return mix(
+		mix(speck(cell), speck(cell + vec2(1.0, 0.0)), part.x),
+		mix(speck(cell + vec2(0.0, 1.0)), speck(cell + vec2(1.0, 1.0)), part.x),
+		part.y);
+}
+
+vec2 seen() {
+	vec2 pixel = gl_FragCoord.xy;
+	if (uPixel > 0.0) pixel = (floor(pixel / uPixel) + 0.5) * uPixel;
+	vec2 screen = (pixel - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
+	// Every line wavers a little, as one drawn by hand does; a lot, and
+	// the picture is liquid.
+	return screen + uWarp * vec2(
+		sin(screen.y * uRipple + uTime * 0.7) + 0.5 * sin(screen.y * uRipple * 2.65 - uTime),
+		sin(screen.x * uRipple * 0.83 - uTime * 0.6) + 0.5 * sin(screen.x * uRipple * 2.3 + uTime));
+}
+
+// An ordered pattern of thresholds, for breaking steps of colour into dots.
+float weave(vec2 place) {
+	vec2 coarse = floor(place * 0.5);
+	vec2 fine = floor(place);
+	return fract(coarse.x / 2.0 + coarse.y * coarse.y * 0.75) * 0.25
+		+ fract(fine.x / 2.0 + fine.y * fine.y * 0.75) - 0.5;
+}
+
+vec4 aged(vec3 paint) {
+	vec2 at = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
+	if (uHalftone > 0.0) {
+		// Newsprint: the darker the colour, the bigger the dot of ink.
+		vec2 turned = mat2(0.8, -0.6, 0.6, 0.8) * gl_FragCoord.xy / uHalftone;
+		float tone = dot(paint, vec3(0.3, 0.59, 0.11));
+		float size = 0.72 * sqrt(clamp(1.0 - tone, 0.0, 1.0));
+		float paper = smoothstep(size - 0.1, size + 0.1, length(fract(turned) - 0.5));
+		paint = mix(paint * 0.3, min(paint * 1.25 + 0.06, 1.0), paper);
+	}
+	if (uLevels > 0.0) {
+		float nudge = uDither * weave(gl_FragCoord.xy / max(uPixel, 1.0));
+		paint = floor(paint * uLevels + 0.5 + nudge) / uLevels;
+	}
+	paint *= 1.0 - uScan * step(1.0, mod(gl_FragCoord.y, 3.0));
+	float grain = speck(gl_FragCoord.xy + 37.0 * floor(uTime * 24.0)) - 0.5;
+	paint *= mix(1.0, 1.0 - uVignette, smoothstep(0.35, 0.95, length(at)));
+	return vec4(paint + uGrain * grain, 1.0);
+}
+
+vec3 lighted(vec3 paint, float lit) {
+	if (uShading < 0.5) return paint * (0.22 + 0.78 * lit) + 0.3 * pow(lit, 24.0);
+	if (uShading < 1.5) return paint * (0.3 + 0.7 * floor(lit * 3.0 + 0.5) / 3.0);
+	if (uShading < 2.5) return paint * (0.1 + 1.7 * pow(1.0 - lit, 2.5));
+	// Engraved: the darker the place, the more lines cross it.
+	float dark = 1.0 - lit;
+	float lines = 0.5 + 0.5 * sin((gl_FragCoord.x + gl_FragCoord.y) * 0.9);
+	float across = 0.5 + 0.5 * sin((gl_FragCoord.x - gl_FragCoord.y) * 0.9);
+	float cut = max(step(1.05 - dark * 1.1, lines), step(1.7 - dark * 1.4, across));
+	return mix(paint, paint * 0.12, cut);
+}
+`;
+
 // A plane tiling. See plane.ts for what a point and a line are.
 export const PLANE = `#version 300 es
 precision highp float;
@@ -43,7 +126,11 @@ uniform float uEdge;
 uniform float uMirrorEdge;
 uniform float uDotSize;
 uniform float uParity;
+uniform float uFill;
+uniform float uBlotch;
+uniform float uStepped;
 out vec4 colour;
+${STYLE}
 
 // Which face a folded point is in, and its distances to the two edges of
 // the face that pass through the triangle.
@@ -59,19 +146,6 @@ float rounded(vec3 reaches, float radius) {
 	float least = min(reaches.x, min(reaches.y, reaches.z));
 	if (radius <= 0.0 || least >= radius) return least;
 	return radius - length(max(vec3(radius) - reaches, 0.0));
-}
-
-float speck(vec2 seed) {
-	return fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
-}
-
-// The look of old print and film: darker corners and a grain that changes
-// two dozen times a second.
-vec4 aged(vec3 paint) {
-	vec2 screen = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
-	float grain = speck(gl_FragCoord.xy + 37.0 * floor(uTime * 24.0)) - 0.5;
-	paint *= mix(1.0, 0.7, smoothstep(0.35, 0.95, length(screen)));
-	return vec4(paint + 0.07 * grain, 1.0);
 }
 
 // The colour at a place along the three face colours, which run round in a
@@ -94,12 +168,8 @@ float stroke(float distance, float halfWidth, float pixels) {
 }
 
 void main() {
-	// Every line wavers a little, as one drawn by hand does.
 	float least = min(uResolution.x, uResolution.y);
-	vec2 screen = (gl_FragCoord.xy - 0.5 * uResolution) / least;
-	screen += 0.0035 * vec2(
-		sin(screen.y * 23.0 + uTime * 0.7) + 0.5 * sin(screen.y * 61.0 - uTime),
-		sin(screen.x * 19.0 - uTime * 0.6) + 0.5 * sin(screen.x * 53.0 + uTime));
+	vec2 screen = seen();
 	vec2 at = screen * least / uScale;
 	float inside = 1.0 - dot(at, at);
 	if (uKappa < 0.0 && inside <= 0.0) {
@@ -212,8 +282,22 @@ void main() {
 	float edgeReach = rounded(sides, uRound);
 	// The colours move outward ring by ring, and a tile can be filled with
 	// smaller copies of its own outline in the colour after its own.
-	float slot = float(kind) + (uFlow > 0.0 ? far * uFlow - uTime * 0.12 : 0.0);
+	float run = uFlow > 0.0 ? far * uFlow - (uStepped > 0.5 ? 0.0 : uTime * 0.12) : 0.0;
+	float slot = float(kind) + (uStepped > 0.5 ? floor(run + 0.5) : run);
+	// Patches that take no notice of the tiles, as camouflage does.
+	slot += uBlotch * (cloud(screen * 3.2 + vec2(uTime * 0.02, 0.0)) - 0.5) * 3.0;
 	vec3 paint = shade(fresh, slot);
+	float inner = cells ? mirrorReach : edgeReach;
+	if (uFill > 1.5) {
+		// Lit like a cushion: dark where a tile meets its edge.
+		paint *= 0.5 + 0.6 * smoothstep(0.0, 0.22, inner);
+	}
+	if (uFill > 0.5 && uFill < 1.5) {
+		// Hatched, each kind of face its own way.
+		float slant = 1.0472 * float(kind) + 0.4;
+		float lines = sin(dot(gl_FragCoord.xy, vec2(cos(slant), sin(slant))) * 0.8);
+		paint = mix(paint, ink, 0.55 * smoothstep(0.35, 0.6, lines));
+	}
 	if (uNest > 0.0) {
 		float band = fract((cells ? mirrorReach : edgeReach) * uNest - uTime * 0.08);
 		float stripe = clamp((abs(band - 0.5) - 0.25) * pixels / uNest + 0.5, 0.0, 1.0);
@@ -259,7 +343,7 @@ uniform float uTime;
 uniform vec3 uPaint[3];
 uniform vec3 uDeep;
 out vec4 colour;
-
+${STYLE}
 // What the last call of thing() was nearest: 0 a corner ball, 1 an edge,
 // 2 a ball on an edge.
 float nearest = 1.0;
@@ -310,20 +394,8 @@ float thing(vec4 point) {
 	return reach;
 }
 
-float speck(vec2 seed) {
-	return fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
-}
-
-// The look of old film: darker corners and a grain that changes two dozen
-// times a second.
-vec4 aged(vec3 paint, vec2 at) {
-	float grain = speck(gl_FragCoord.xy + 37.0 * floor(uTime * 24.0)) - 0.5;
-	paint *= mix(1.0, 0.65, smoothstep(0.35, 0.95, length(at)));
-	return vec4(paint + 0.07 * grain, 1.0);
-}
-
 void main() {
-	vec2 at = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
+	vec2 at = seen();
 	vec4 eye = uFrame[0];
 	vec4 ray = at.x * uFrame[1] + at.y * uFrame[2] + uFocal * uFrame[3];
 	ray /= sqrt(form(ray, ray));
@@ -364,7 +436,7 @@ void main() {
 	}
 
 	if (!struck) {
-		colour = aged(uDeep, at);
+		colour = aged(uDeep);
 		return;
 	}
 	// The way out of the thing at the point struck: the direction in which
@@ -383,8 +455,8 @@ void main() {
 	// Lit from the eye, with the shine of moulded plastic.
 	float lit = clamp(-form(slope, ray), 0.0, 1.0);
 	vec3 paint = shade(kind + (uFlow > 0.0 ? travelled * uFlow - uTime * 0.15 : 0.0));
-	paint = paint * (0.22 + 0.78 * lit) + 0.3 * pow(lit, 24.0);
-	colour = aged(mix(paint, uDeep, 1.0 - exp(-uFog * travelled)), at);
+	paint = lighted(paint, lit);
+	colour = aged(mix(paint, uDeep, 1.0 - exp(-uFog * travelled)));
 }`;
 
 // The three pictures of a cloud of points in a box. See cloud.ts. Each is
@@ -412,7 +484,7 @@ uniform vec3 uPaint[3];
 uniform vec3 uDeep;
 uniform vec3 uDot;
 out vec4 colour;
-
+${STYLE}
 float nearest = 0.0;
 bool lit = false;
 // The furthest a ray may go from here before it must ask again.
@@ -427,21 +499,11 @@ vec3 shade(float slot) {
 	float part = smoothstep(0.3, 0.7, slot - base);
 	return mix(uPaint[int(mod(base, 3.0))], uPaint[int(mod(base + 1.0, 3.0))], part);
 }
-
-float speck(vec2 seed) {
-	return fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
-}
-
-vec4 aged(vec3 paint, vec2 at) {
-	float grain = speck(gl_FragCoord.xy + 37.0 * floor(uTime * 24.0)) - 0.5;
-	paint *= mix(1.0, 0.65, smoothstep(0.35, 0.95, length(at)));
-	return vec4(paint + 0.07 * grain, 1.0);
-}
 `;
 
 const CLOUD_TAIL = `
 void main() {
-	vec2 at = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
+	vec2 at = seen();
 	// The box sits above the middle of the screen, clear of the caption.
 	vec3 ray = normalize(at.x * uRight + (at.y - uLift) * uUp + uFocal * uForward);
 	// Everything lies in a ball about the middle; a ray that misses it sees
@@ -449,7 +511,7 @@ void main() {
 	float middle = -dot(uEye, ray);
 	float miss = dot(uEye, uEye) - middle * middle;
 	if (miss > 3.3) {
-		colour = aged(veil(uDeep, ray, 1e9), at);
+		colour = aged(veil(uDeep, ray, 1e9));
 		return;
 	}
 	float within = sqrt(3.3 - miss);
@@ -468,7 +530,7 @@ void main() {
 		if (travelled > far) break;
 	}
 	if (!struck) {
-		colour = aged(veil(uDeep, ray, 1e9), at);
+		colour = aged(veil(uDeep, ray, 1e9));
 		return;
 	}
 	float kind = nearest;
@@ -484,9 +546,9 @@ void main() {
 	float depth = travelled - (middle - within);
 	vec3 paint = shade(kind + (uFlow > 0.0 ? depth * uFlow - uTime * 0.15 : 0.0));
 	paint = glowing ? mix(paint, uDot, 0.8) : paint;
-	paint = paint * (0.22 + 0.78 * bright) + 0.3 * pow(bright, 24.0);
+	paint = lighted(paint, bright);
 	paint = mix(paint, uDeep, 1.0 - exp(-uFog * depth));
-	colour = aged(veil(paint, ray, travelled), at);
+	colour = aged(veil(paint, ray, travelled));
 }`;
 
 // The balls on the points, common to all three.

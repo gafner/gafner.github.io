@@ -58,6 +58,7 @@ import {
 	roam,
 	START,
 } from "./space";
+import { bent, STYLES, type Style } from "./styles";
 import { type Solid, variationsOf } from "./variations";
 
 // Where the generating point sits, as its distances to the three mirrors,
@@ -442,19 +443,35 @@ const stopAt = (
 };
 
 // A scene's colours after so many clicks.
-const paletteOf = (scene: PlaneScene, clicks: number): Palette =>
-	pick(PALETTES, (scene.palette + clicks) % PALETTES.length);
+const paletteOf = (style: Style, scene: PlaneScene, clicks: number): Palette =>
+	pick(style.palettes, (scene.palette + clicks) % style.palettes.length);
 
 const lookOf = (scene: SpaceScene, clicks: number): Solid =>
 	pick(scene.looks, clicks % scene.looks.length);
 
 const spacePaint = (
+	style: Style,
 	scene: SpaceScene | CloudScene,
 	clicks: number,
 ): SpacePaint => {
 	const looks: readonly { palette: number }[] = scene.looks;
-	const palette = pick(PALETTES, pick(looks, clicks % looks.length).palette);
-	return { faces: palette.faces, deep: palette.ground };
+	const palette = pick(
+		style.palettes,
+		pick(looks, clicks % looks.length).palette % style.palettes.length,
+	);
+	// Where every face is nearly the colour of the ground the picture is
+	// all line, and a solid thing takes the colours of the lines and dots.
+	const faint = palette.faces.every(
+		(face) =>
+			Math.abs(face[0] - palette.ground[0]) +
+				Math.abs(face[1] - palette.ground[1]) +
+				Math.abs(face[2] - palette.ground[2]) <
+			0.5,
+	);
+	return {
+		faces: faint ? [palette.ink, palette.dot, palette.ink] : palette.faces,
+		deep: palette.ground,
+	};
 };
 
 // A slow wander of the generating point, which pulls the tiles out of
@@ -593,6 +610,42 @@ const start = (): void => {
 	let queued: { index: number; time: number }[] = [];
 	let sounding = -1;
 
+	// The style worn, whether it was picked by hand, and the time of the
+	// scene just now, which the bend of a style moves with.
+	let styleAt = 0;
+	let pinned = false;
+	let drifts = 0;
+	let clock = 0;
+	const styleButton = requireElement("style");
+	const worn = (): Style => pick(STYLES, styleAt);
+	const showStyle = (): void => {
+		styleButton.textContent = pinned
+			? `style: ${worn().name}`
+			: `style: auto (${worn().name})`;
+	};
+	// Left to itself the page moves on through the styles.
+	const restyle = (): void => {
+		if (pinned) return;
+		styleAt = (styleAt + 1) % STYLES.length;
+		showStyle();
+	};
+	// The uniforms every picture shares. Sizes in pixels follow the screen's
+	// own pixels, not the canvas's.
+	const dress = (program: typeof plane): void => {
+		const style = worn();
+		const ratio = canvas.width / Math.max(canvas.clientWidth, 1);
+		gl.uniform1f(program.uniform("uWarp"), style.warp);
+		gl.uniform1f(program.uniform("uRipple"), style.ripple);
+		gl.uniform1f(program.uniform("uPixel"), style.pixel * ratio);
+		gl.uniform1f(program.uniform("uGrain"), style.grain);
+		gl.uniform1f(program.uniform("uVignette"), style.vignette);
+		gl.uniform1f(program.uniform("uLevels"), style.levels);
+		gl.uniform1f(program.uniform("uDither"), style.dither);
+		gl.uniform1f(program.uniform("uHalftone"), style.halftone * ratio);
+		gl.uniform1f(program.uniform("uScan"), style.scan);
+		gl.uniform1f(program.uniform("uShading"), style.shading);
+	};
+
 	const showSound = (enabled: boolean): void => {
 		soundButton.textContent = enabled ? "sound: on" : "sound: off";
 		soundButton.setAttribute("aria-pressed", String(enabled));
@@ -710,6 +763,7 @@ const start = (): void => {
 		touchedStamp = lastStamp;
 		turnedStamp = lastStamp;
 		clicks = 0;
+		restyle();
 		motion = STILL;
 		hovered = null;
 		ripple = null;
@@ -752,12 +806,17 @@ const start = (): void => {
 	// The point of the picture at a place on the canvas, before it is moved.
 	const pointAt = (scene: PlaneScene, place: [number, number]): Vec3 | null => {
 		const ratio = canvas.width / Math.max(canvas.clientWidth, 1);
-		const scale = planeScale(scene);
-		return lifted(
-			scene.triangle.kappa,
-			(place[0] * ratio - canvas.width / 2) / scale,
-			(canvas.height / 2 - place[1] * ratio) / scale,
+		const least = Math.max(Math.min(canvas.width, canvas.height), 1);
+		const across = least / planeScale(scene);
+		const screen = bent(
+			worn(),
+			[
+				(place[0] * ratio - canvas.width / 2) / least,
+				(canvas.height / 2 - place[1] * ratio) / least,
+			],
+			clock,
 		);
+		return lifted(scene.triangle.kappa, screen[0] * across, screen[1] * across);
 	};
 
 	// Left to right as -1 to 1, for where a sound sits.
@@ -857,14 +916,19 @@ const start = (): void => {
 			chime.note(stepOf(scene, hovered), scene.steps, panOf(pointerAt));
 		}
 
-		const shown = paletteOf(scene, ripple ? clicks - 1 : clicks);
-		const next = paletteOf(scene, clicks);
+		const style = worn();
+		const shown = paletteOf(style, scene, ripple ? clicks - 1 : clicks);
+		const next = paletteOf(style, scene, clicks);
 		showGround(shown.ground);
 		// The proportions never sit still: lines fatten and thin, dots
 		// grow and shrink, corners round off and sharpen.
 		const swell = (rate: number, depth: number): number =>
 			1 + depth * Math.sin(seconds * rate);
 		gl.useProgram(plane.handle);
+		dress(plane);
+		gl.uniform1f(plane.uniform("uFill"), style.fill);
+		gl.uniform1f(plane.uniform("uBlotch"), style.blotch);
+		gl.uniform1f(plane.uniform("uStepped"), style.stepped ? 1 : 0);
 		gl.uniform2f(plane.uniform("uResolution"), canvas.width, canvas.height);
 		gl.uniform1f(plane.uniform("uKappa"), triangle.kappa);
 		gl.uniform1f(plane.uniform("uScale"), planeScale(scene));
@@ -892,8 +956,11 @@ const start = (): void => {
 		gl.uniform3fv(plane.uniform("uDotNext"), next.dot);
 		gl.uniform3fv(plane.uniform("uGround"), shown.ground);
 		gl.uniform1f(plane.uniform("uTime"), seconds);
-		gl.uniform1f(plane.uniform("uNest"), scene.nest * swell(0.11, 0.35));
-		gl.uniform1f(plane.uniform("uFlow"), scene.flow);
+		gl.uniform1f(
+			plane.uniform("uNest"),
+			scene.nest * style.nest * swell(0.11, 0.35),
+		);
+		gl.uniform1f(plane.uniform("uFlow"), scene.flow * style.flow);
 		gl.uniform3fv(
 			plane.uniform("uTrail"),
 			Array.from(
@@ -909,13 +976,22 @@ const start = (): void => {
 			plane.uniform("uMirrorShow"),
 			shape?.show ?? scene.mirrorShow,
 		);
-		gl.uniform1f(plane.uniform("uEdge"), scene.edge * swell(0.23, 0.6));
+		gl.uniform1f(
+			plane.uniform("uEdge"),
+			scene.edge * style.line * swell(0.23, 0.6),
+		);
 		gl.uniform1f(
 			plane.uniform("uMirrorEdge"),
-			scene.mirrorEdge * swell(0.23, 0.6),
+			scene.mirrorEdge * style.line * swell(0.23, 0.6),
 		);
-		gl.uniform1f(plane.uniform("uDotSize"), scene.dotSize * swell(0.37, 0.4));
-		gl.uniform1f(plane.uniform("uRound"), scene.round * swell(0.17, 0.7));
+		gl.uniform1f(
+			plane.uniform("uDotSize"),
+			scene.dotSize * style.dot * swell(0.37, 0.4),
+		);
+		gl.uniform1f(
+			plane.uniform("uRound"),
+			scene.round * Math.min(style.round, 1.3) * swell(0.17, 0.5),
+		);
 		gl.uniform1f(plane.uniform("uParity"), scene.parity);
 		return shape
 			? `shape ${(clicks % shapesOf(scene).length) + 1}`
@@ -923,7 +999,7 @@ const start = (): void => {
 	};
 
 	const spaceShown = (scene: SpaceScene | CloudScene): SpacePaint => {
-		const toward = spacePaint(scene, clicks);
+		const toward = spacePaint(worn(), scene, clicks);
 		const from = spaceFrom ?? toward;
 		const share = eased(repaint);
 		return {
@@ -1001,11 +1077,15 @@ const start = (): void => {
 		const paint = spaceShown(scene);
 		showGround(paint.deep);
 		gl.useProgram(space.handle);
+		dress(space);
 		gl.uniform2f(space.uniform("uResolution"), canvas.width, canvas.height);
 		gl.uniform4fv(space.uniform("uFrame"), frame.flat());
 		gl.uniform4fv(space.uniform("uNormals"), scene.honeycomb.normals.flat());
 		gl.uniform1f(space.uniform("uCosine"), scene.honeycomb.cosine);
-		gl.uniform1f(space.uniform("uRadius"), solid.radius * swell(0.9, 0.3));
+		gl.uniform1f(
+			space.uniform("uRadius"),
+			solid.radius * Math.min(worn().line, 1.6) * swell(0.9, 0.3),
+		);
 		gl.uniform1f(space.uniform("uBead"), solid.bead);
 		gl.uniform1f(space.uniform("uBeads"), solid.beads);
 		gl.uniform1f(space.uniform("uHalf"), marks.edgeHalf);
@@ -1019,10 +1099,13 @@ const start = (): void => {
 			space.uniform("uMidBall"),
 			solid.mid < 0.005 ? 0 : solid.mid * swell(0.5, 0.3),
 		);
-		gl.uniform1f(space.uniform("uMelt"), solid.melt);
+		gl.uniform1f(
+			space.uniform("uMelt"),
+			solid.melt * Math.min(worn().round, 2),
+		);
 		gl.uniform1f(space.uniform("uFocal"), solid.focal);
 		gl.uniform1f(space.uniform("uFog"), solid.fog);
-		gl.uniform1f(space.uniform("uFlow"), solid.flow);
+		gl.uniform1f(space.uniform("uFlow"), solid.flow * worn().flow);
 		gl.uniform1f(space.uniform("uTime"), seconds);
 		gl.uniform3fv(space.uniform("uPaint"), paint.faces.flat());
 		gl.uniform3fv(space.uniform("uDeep"), paint.deep);
@@ -1070,11 +1153,18 @@ const start = (): void => {
 			Math.min(canvas.clientWidth, canvas.clientHeight),
 			1,
 		);
-		const aim: [number, number] | null = pointerAt
-			? [
-					(pointerAt[0] - canvas.clientWidth / 2) / least,
-					(canvas.clientHeight / 2 - pointerAt[1]) / least - CLOUD_LIFT,
-				]
+		const raw: [number, number] | null = pointerAt
+			? bent(
+					worn(),
+					[
+						(pointerAt[0] - canvas.clientWidth / 2) / least,
+						(canvas.clientHeight / 2 - pointerAt[1]) / least,
+					],
+					seconds,
+				)
+			: null;
+		const aim: [number, number] | null = raw
+			? [raw[0], raw[1] - CLOUD_LIFT]
 			: null;
 		const gaps = points.map((point) => {
 			const shown = screenOf(view, CLOUD_FOCAL, point);
@@ -1096,13 +1186,17 @@ const start = (): void => {
 			pointed?.index ?? (keyed === undefined ? -1 : keyed % points.length);
 
 		const paint = spaceShown(scene);
-		const palette = pick(PALETTES, built.palette);
+		const palette = pick(
+			worn().palettes,
+			built.palette % worn().palettes.length,
+		);
 		showGround(paint.deep);
 		const night = paint.deep[0] + paint.deep[1] + paint.deep[2] < 1.2;
 		const program = clouds[scene.form];
 		const swell = (speed: number, depth: number): number =>
 			1 + depth * Math.sin(seconds * speed);
 		gl.useProgram(program.handle);
+		dress(program);
 		gl.uniform2f(program.uniform("uResolution"), canvas.width, canvas.height);
 		gl.uniform3fv(program.uniform("uEye"), view.eye);
 		gl.uniform3fv(program.uniform("uRight"), view.right);
@@ -1114,10 +1208,13 @@ const start = (): void => {
 		gl.uniform3fv(program.uniform("uPoints"), points.flat());
 		gl.uniform1i(program.uniform("uCount"), points.length);
 		gl.uniform1i(program.uniform("uLit"), lit);
-		gl.uniform1f(program.uniform("uRadius"), built.radius * swell(0.9, 0.3));
+		gl.uniform1f(
+			program.uniform("uRadius"),
+			built.radius * Math.min(worn().line, 1.6) * swell(0.9, 0.3),
+		);
 		gl.uniform1f(program.uniform("uBall"), built.ball * swell(0.7, 0.25));
 		gl.uniform1f(program.uniform("uFog"), built.fog);
-		gl.uniform1f(program.uniform("uFlow"), built.flow);
+		gl.uniform1f(program.uniform("uFlow"), built.flow * worn().flow);
 		gl.uniform3fv(program.uniform("uPaint"), paint.faces.flat());
 		gl.uniform3fv(program.uniform("uDeep"), paint.deep);
 		gl.uniform3fv(program.uniform("uDot"), night ? palette.dot : palette.ink);
@@ -1234,9 +1331,15 @@ const start = (): void => {
 		const elapsed = Math.min((stamp - lastStamp) / 1000, 0.1);
 		lastStamp = stamp;
 		if (stamp - touchedStamp > IDLE_SECONDS * 1000) show(index + 1);
-		if (stamp - turnedStamp > TURN_SECONDS * 1000) turn(middleTile());
+		if (stamp - turnedStamp > TURN_SECONDS * 1000) {
+			turn(middleTile());
+			drifts += 1;
+			// Every third turn nobody asked for brings the next style.
+			if (drifts % 3 === 0) restyle();
+		}
 		const scene = pick(SCENES, index);
 		const seconds = Math.max((stamp - sceneStart) / 1000, 0);
+		clock = seconds;
 		const label = drawScene(scene, seconds, elapsed);
 		gl.viewport(0, 0, canvas.width, canvas.height);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1389,6 +1492,16 @@ const start = (): void => {
 		);
 		drawSteps();
 	});
+	// The button goes from the page choosing, through every style, and
+	// back to the page choosing.
+	styleButton.addEventListener("click", () => {
+		const last = pinned && styleAt === STYLES.length - 1;
+		styleAt = pinned && !last ? styleAt + 1 : 0;
+		pinned = !last;
+		showStyle();
+		styleButton.blur();
+	});
+	showStyle();
 	const voiceButton = requireElement("voice");
 	voiceButton.addEventListener("click", () => {
 		voiceButton.textContent = `voice: ${chime.swap()}`;
