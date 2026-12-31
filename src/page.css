@@ -574,3 +574,17 @@ canvas:active {
 	margin: 0;
 	accent-color: #f2731a;
 }
+
+/* Over a picture of any colour, the menu and the hint sit on the label's
+   dark ground, or they could not be read. */
+.vivid #elsewhere summary,
+.vivid #hint {
+	padding: 0.45rem 0.7rem;
+	border-radius: 0.5rem;
+	background: #16161a;
+	color: #ebe6d8;
+	opacity: 0.85;
+}
+.vivid #elsewhere summary {
+	display: inline-block;
+}
