@@ -262,7 +262,9 @@ const start = (): void => {
 		previousStamp = stamp;
 		const delta = elapsed * (reducedMotion.matches ? 0.3 : 1);
 
-		if (finished && heldSeconds > HOLD_SECONDS) {
+		// A scene that never finishes is left after its stay instead.
+		const stay = sceneAt(index).stay ?? Number.POSITIVE_INFINITY;
+		if ((finished && heldSeconds > HOLD_SECONDS) || clock.now > stay) {
 			// A deep-linked scene stays put and replays on a fresh graph.
 			goTo(autoAdvance ? index + 1 : index);
 		}

@@ -9,7 +9,6 @@ import {
 	drawStroke,
 	drawText,
 	fillShape,
-	GRAPHITE,
 	GREEN,
 	ORANGE,
 	type Painting,
@@ -18,32 +17,34 @@ import {
 	YELLOW,
 } from "../endless/paint";
 import { createRenderer } from "../endless/renderer";
-import {
-	createTriangulation,
-	type Points,
-	type Triangle,
-	type Triangulation,
-} from "../graphs/geometry";
+import { createGrowth, type Face, type Site } from "../graphs/growth";
 import { createRandom } from "../random";
 
-// A Delaunay triangulation built one point at a time (Bowyer-Watson). Each
-// new point is tested against the circle through the corners of every
-// triangle: the triangles whose circle it falls inside are struck out, and
-// the hole they leave is fanned into new triangles around the point.
+// A Delaunay triangulation built one point at a time (Bowyer-Watson), and
+// never finished. Each new point is tested against the circle through the
+// corners of every triangle: the triangles whose circle it falls inside are
+// struck out, and the hole they leave is fanned into new triangles around
+// the point. Points keep arriving further out, the view pulls back to keep
+// them in the frame, and the old middle shrinks into a knot (growth.ts).
 //
-// A triangle's colour is its size, from white for the largest down to black
-// for the smallest, so the picture ends as a map of where the points crowd.
+// A triangle's colour is its size next to the scale of its own part of the
+// picture, from white for the largest down to black for the smallest, so the
+// picture is a map of where the points crowd, and pulling back changes no
+// colour.
 
-const POINT_COUNT = 520;
 const HALF_WIDTH = 1.5;
 const HALF_HEIGHT = 0.8;
 const TAU = 2 * Math.PI;
+// Points for every time the frame grows by e, and the points placed before
+// it starts to grow at all.
+const POINTS_PER_FOLD = 180;
+const OPENING = 140;
 // Seconds per point: slow enough at first to follow, then quickening.
 const FIRST_DELAY = 1.5;
 const QUICKEN = 0.93;
-const LEAST_DELAY = 0.035;
-const CIRCLES_PER_SECOND = 220;
-const HOLD_SECONDS = 7;
+const LEAST_DELAY = 0.07;
+// Seconds the view takes to catch up with the frame.
+const VIEW_LAG = 1;
 const NUMBERED_POINTS = 22;
 
 // Area thresholds, largest first, and the pigment for each.
@@ -56,71 +57,6 @@ const SIZES: readonly (readonly [number, Colour])[] = [
 	[0.002, BLUE],
 	[0, BLACK],
 ];
-
-// Points in a few crowds of different tightness, a sweeping arc and a thin
-// scatter between them, so the triangles come in every size.
-const scatter = (random: () => number): Points => {
-	const crowds = Array.from({ length: 5 }, () => ({
-		centerX: (random() * 2 - 1) * HALF_WIDTH * 0.8,
-		centerY: (random() * 2 - 1) * HALF_HEIGHT * 0.75,
-		spread: 0.04 + random() * 0.22,
-	}));
-	const arcTurn = random() * TAU;
-	const xs: number[] = [];
-	const ys: number[] = [];
-	const tooClose = (pointX: number, pointY: number): boolean =>
-		xs.some(
-			(otherX, index) =>
-				Math.hypot(otherX - pointX, (ys[index] ?? 0) - pointY) < 0.014,
-		);
-	const candidate = (): readonly [number, number] => {
-		const kind = random();
-		if (kind < 0.2) {
-			return [
-				(random() * 2 - 1) * HALF_WIDTH,
-				(random() * 2 - 1) * HALF_HEIGHT,
-			];
-		}
-		if (kind < 0.42) {
-			const along = arcTurn + random() * 3.4;
-			const radius = 0.55 + along * 0.09 + (random() - 0.5) * 0.05;
-			return [radius * 1.5 * Math.cos(along), radius * Math.sin(along)];
-		}
-		const crowd = crowds[Math.floor(random() * crowds.length)];
-		// Two uniform samples added give a soft-edged crowd.
-		const reach = (crowd?.spread ?? 0.1) * (random() + random());
-		const angle = random() * TAU;
-		return [
-			(crowd?.centerX ?? 0) + reach * Math.cos(angle),
-			(crowd?.centerY ?? 0) + reach * Math.sin(angle),
-		];
-	};
-	for (
-		let attempt = 0;
-		attempt < 40000 && xs.length < POINT_COUNT;
-		attempt += 1
-	) {
-		const [pointX, pointY] = candidate();
-		if (Math.abs(pointX) > HALF_WIDTH || Math.abs(pointY) > HALF_HEIGHT)
-			continue;
-		if (tooClose(pointX, pointY)) continue;
-		xs.push(pointX);
-		ys.push(pointY);
-	}
-	return { xs, ys };
-};
-
-type Picture = {
-	points: Points;
-	triangulation: Triangulation;
-	// Number of points already in the triangulation.
-	placed: number;
-	// True while the next point is shown against the circles it breaks.
-	testing: boolean;
-	// How many closing circles have been drawn; -1 before the end.
-	circled: number;
-	removed: number;
-};
 
 const start = (): void => {
 	const canvas = requireElement<HTMLCanvasElement>("stage");
@@ -135,102 +71,101 @@ const start = (): void => {
 	const painting: Painting = createPainting(400_000);
 	const renderer = createRenderer(gl, canvas, painting);
 	const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+	const growth = createGrowth(createRandom(1), {
+		halfWidth: HALF_WIDTH,
+		halfHeight: HALF_HEIGHT,
+		perFold: POINTS_PER_FOLD,
+		opening: OPENING,
+	});
 
-	const begin = (seed: number): Picture => {
-		const points = scatter(createRandom(seed));
-		return {
-			points,
-			triangulation: createTriangulation(points),
-			placed: 0,
-			testing: false,
-			circled: -1,
-			removed: 0,
-		};
-	};
-
-	// Animation state: replaced per picture or advanced every frame.
-	let pictures = 1;
-	let picture = begin(pictures);
+	// Animation state: advanced every frame or replaced at each point.
+	// The point being shown against the circles it breaks, if any.
+	let incoming: Site | null = null;
+	// Half the height of the frame as shown; trails the real one a little.
+	let view = growth.extent();
 	let clock = 0;
 	let nextAt = 0.6;
-	let heldSeconds = 0;
-	let pendingCircles = 0;
 	let previousStamp = 0;
 	let shownCounters = "";
 
-	const cornerXs = (triangle: Triangle): number[] =>
-		triangle.corners.map((corner) => picture.points.xs[corner] ?? 0);
-	const cornerYs = (triangle: Triangle): number[] =>
-		triangle.corners.map((corner) => picture.points.ys[corner] ?? 0);
+	const cornersOf = (face: Face): Site[] =>
+		face.corners.filter((corner) => corner !== null);
 
-	const isWhole = (triangle: Triangle): boolean =>
-		!triangle.corners.some((corner) => picture.triangulation.isHelper(corner));
-
-	const colourOf = (triangle: Triangle): Colour => {
-		const [firstX = 0, secondX = 0, thirdX = 0] = cornerXs(triangle);
-		const [firstY = 0, secondY = 0, thirdY = 0] = cornerYs(triangle);
+	const colourOf = (corners: readonly Site[]): Colour => {
+		const [first, second, third] = corners;
+		if (!first || !second || !third) return BLACK;
 		const area =
 			Math.abs(
-				(secondX - firstX) * (thirdY - firstY) -
-					(secondY - firstY) * (thirdX - firstX),
+				(second.positionX - first.positionX) *
+					(third.positionY - first.positionY) -
+					(second.positionY - first.positionY) *
+						(third.positionX - first.positionX),
 			) / 2;
-		return SIZES.find(([least]) => area >= least)?.[1] ?? BLACK;
+		const scale = (first.scale + second.scale + third.scale) / 3;
+		const size = area / (scale * scale);
+		return SIZES.find(([least]) => size >= least)?.[1] ?? BLACK;
 	};
 
 	const drawCircle = (
-		triangle: Triangle,
+		face: Face,
 		width: number,
 		colour: Colour,
 		cover: number,
 		random: () => number,
 	): void => {
-		const radius = Math.sqrt(triangle.radiusSquared);
+		const radius = Math.sqrt(face.radiusSquared);
 		const turn = random() * TAU;
 		const xs: number[] = [];
 		const ys: number[] = [];
 		// A little more than one turn, so the ends overlap like a drawn circle.
 		for (let step = 0; step <= 52; step += 1) {
 			const angle = turn + (step / 48) * TAU;
-			xs.push(triangle.centerX + radius * Math.cos(angle));
-			ys.push(triangle.centerY + radius * Math.sin(angle));
+			xs.push(face.centerX + radius * Math.cos(angle));
+			ys.push(face.centerY + radius * Math.sin(angle));
 		}
 		drawStroke(painting, xs, ys, width, colour, cover, random);
 	};
 
-	const drawPoint = (point: number): void => {
-		const random = createRandom(point * 31 + 5);
-		const pointX = picture.points.xs[point] ?? 0;
-		const pointY = picture.points.ys[point] ?? 0;
+	// A dab with an uneven edge, as a loaded brush leaves.
+	const drawDab = (
+		centerX: number,
+		centerY: number,
+		radius: number,
+		colour: Colour,
+		random: () => number,
+	): void => {
+		const turn = random() * TAU;
+		const reaches = Array.from(
+			{ length: 9 },
+			() => radius * (0.8 + 0.4 * random()),
+		);
+		fillShape(
+			painting,
+			reaches.map(
+				(reach, corner) =>
+					centerX + reach * Math.cos(turn + (corner * TAU) / 9),
+			),
+			reaches.map(
+				(reach, corner) =>
+					centerY + reach * Math.sin(turn + (corner * TAU) / 9),
+			),
+			colour,
+		);
+	};
+
+	// Every mark of a point is as large as the frame was when it arrived.
+	const drawPoint = (site: Site): void => {
+		const random = createRandom(site.serial * 31 + 5);
 		// A white dab under a black one, so a point shows on any colour.
-		for (const [radius, colour] of [
-			[0.0125, WHITE],
-			[0.0075, BLACK],
-		] as const) {
-			const turn = random() * TAU;
-			const reaches = Array.from(
-				{ length: 9 },
-				() => radius * (0.8 + 0.4 * random()),
-			);
-			fillShape(
-				painting,
-				reaches.map(
-					(reach, corner) =>
-						pointX + reach * Math.cos(turn + (corner * TAU) / 9),
-				),
-				reaches.map(
-					(reach, corner) =>
-						pointY + reach * Math.sin(turn + (corner * TAU) / 9),
-				),
-				colour,
-			);
-		}
-		if (picture.placed > NUMBERED_POINTS) return;
+		drawDab(site.positionX, site.positionY, 0.0125 * site.scale, WHITE, random);
+		drawDab(site.positionX, site.positionY, 0.0075 * site.scale, BLACK, random);
+		if (growth.counts.placed > NUMBERED_POINTS) return;
 		drawText(
 			painting,
-			String(point + 1),
-			pointX + 0.022,
-			pointY + 0.012,
-			0.05,
+			String(site.serial + 1),
+			site.positionX + 0.022 * site.scale,
+			site.positionY + 0.012 * site.scale,
+			0.05 * site.scale,
 			BLACK,
 			random,
 		);
@@ -241,123 +176,104 @@ const start = (): void => {
 	const repaint = (): void => {
 		painting.used = 0;
 		painting.sent = 0;
-		const { points, triangulation } = picture;
-		const incoming = picture.placed;
-		const incomingX = points.xs[incoming] ?? 0;
-		const incomingY = points.ys[incoming] ?? 0;
-		const broken = picture.testing
-			? triangulation.triangles.filter(
-					(triangle) =>
-						(incomingX - triangle.centerX) ** 2 +
-							(incomingY - triangle.centerY) ** 2 <
-						triangle.radiusSquared,
-				)
-			: [];
+		const faces = [...growth.settled, ...growth.open];
+		const broken = incoming ? growth.breaks(incoming) : [];
 
-		for (const triangle of triangulation.triangles) {
-			if (!isWhole(triangle)) continue;
+		// What has been forgotten in the middle is smaller than any triangle
+		// still drawn, so it is one dab of the smallest colour.
+		drawDab(0, 0, growth.knot() * 1.4, BLACK, createRandom(3));
+
+		for (const face of faces) {
+			const corners = cornersOf(face);
+			if (corners.length < 3) continue;
 			fillShape(
 				painting,
-				cornerXs(triangle),
-				cornerYs(triangle),
-				colourOf(triangle),
+				corners.map((corner) => corner.positionX),
+				corners.map((corner) => corner.positionY),
+				colourOf(corners),
 			);
 		}
 
-		const drawn = new Set<number>();
-		for (const triangle of triangulation.triangles) {
-			const [first, second, third] = triangle.corners;
+		// Two faces share an edge, each running along it the opposite way, so
+		// drawing it only from its earlier end draws it once.
+		for (const face of faces) {
+			const [first, second, third] = face.corners;
 			for (const [from, to] of [
 				[first, second],
 				[second, third],
 				[third, first],
 			] as const) {
-				if (triangulation.isHelper(from) || triangulation.isHelper(to))
-					continue;
-				const key = Math.min(from, to) * 4096 + Math.max(from, to);
-				if (drawn.has(key)) continue;
-				drawn.add(key);
+				if (!from || !to || from.serial > to.serial) continue;
+				const length = Math.hypot(
+					to.positionX - from.positionX,
+					to.positionY - from.positionY,
+				);
 				drawStroke(
 					painting,
-					[points.xs[from] ?? 0, points.xs[to] ?? 0],
-					[points.ys[from] ?? 0, points.ys[to] ?? 0],
-					0.0055,
+					[from.positionX, to.positionX],
+					[from.positionY, to.positionY],
+					Math.min(0.0055 * Math.max(from.scale, to.scale), length * 0.15),
 					BLACK,
 					0.95,
-					createRandom(key),
+					createRandom(from.serial * 4096 + to.serial),
 				);
 			}
 		}
 
 		// The triangles the incoming point breaks: each is struck through, and
 		// the circle that convicts it is drawn.
-		for (const triangle of broken) {
-			const random = createRandom(
-				(triangle.corners[0] ?? 0) * 7919 + (triangle.corners[1] ?? 0),
-			);
-			if (triangle.radiusSquared < 9) {
-				drawCircle(triangle, 0.007, RED, 0.9, random);
+		const scale = incoming?.scale ?? 1;
+		for (const face of broken) {
+			const corners = cornersOf(face);
+			const [first, second, third] = corners;
+			if (!first || !second || !third) continue;
+			const random = createRandom(first.serial * 7919 + second.serial);
+			if (face.radiusSquared < 9 * scale * scale) {
+				drawCircle(face, 0.007 * scale, RED, 0.9, random);
 			}
-			if (!isWhole(triangle)) continue;
-			const xs = cornerXs(triangle);
-			const ys = cornerYs(triangle);
-			const middleX = ((xs[0] ?? 0) + (xs[1] ?? 0) + (xs[2] ?? 0)) / 3;
-			const middleY = ((ys[0] ?? 0) + (ys[1] ?? 0) + (ys[2] ?? 0)) / 3;
+			const middleX =
+				(first.positionX + second.positionX + third.positionX) / 3;
+			const middleY =
+				(first.positionY + second.positionY + third.positionY) / 3;
 			drawStroke(
 				painting,
-				[xs[0] ?? 0, middleX * 2 - (xs[0] ?? 0)],
-				[ys[0] ?? 0, middleY * 2 - (ys[0] ?? 0)],
-				0.009,
+				[first.positionX, middleX * 2 - first.positionX],
+				[first.positionY, middleY * 2 - first.positionY],
+				0.009 * scale,
 				RED,
 				0.9,
 				random,
 			);
 		}
 
-		for (let point = 0; point < picture.placed; point += 1) drawPoint(point);
-		if (!picture.testing) return;
+		for (const site of growth.sites) drawPoint(site);
+		if (!incoming) return;
 		drawPoint(incoming);
 		drawLoops(
 			painting,
-			incomingX,
-			incomingY,
-			0.035,
-			0.005,
+			incoming.positionX,
+			incoming.positionY,
+			0.035 * scale,
+			0.005 * scale,
 			BLACK,
-			createRandom(incoming),
+			createRandom(incoming.serial),
 		);
 	};
 
 	const advance = (): void => {
 		const delay = Math.max(
-			FIRST_DELAY * QUICKEN ** picture.placed,
+			FIRST_DELAY * QUICKEN ** growth.counts.placed,
 			LEAST_DELAY,
 		);
-		if (!picture.testing) {
-			picture.testing = true;
+		if (!incoming) {
+			incoming = growth.arrive();
 			nextAt += delay * 0.6;
 			return;
 		}
-		const before = picture.triangulation.triangles.length;
-		const created = picture.triangulation.insert(picture.placed);
-		picture.removed +=
-			before + created.length - picture.triangulation.triangles.length;
-		picture.testing = false;
-		picture.placed += 1;
+		// Placing a point may rescale every coordinate; the view goes with it.
+		view *= growth.place(incoming).factor;
+		incoming = null;
 		nextAt += delay * 0.4;
-		if (picture.placed === picture.points.xs.length) picture.circled = 0;
-	};
-
-	// The closing proof: the circle of every triangle, each one empty.
-	const drawClosingCircles = (count: number): void => {
-		const whole = picture.triangulation.triangles.filter(isWhole);
-		const last = Math.min(picture.circled + count, whole.length);
-		for (let index = picture.circled; index < last; index += 1) {
-			const triangle = whole[index];
-			if (!triangle || triangle.radiusSquared > 0.2) continue;
-			drawCircle(triangle, 0.003, GRAPHITE, 0.6, createRandom(index));
-		}
-		picture.circled = last;
 	};
 
 	const frame = (stamp: number): void => {
@@ -368,33 +284,19 @@ const start = (): void => {
 		const delta = elapsed * (reducedMotion.matches ? 0.3 : 1);
 		clock += delta;
 
-		const building = picture.circled < 0;
 		// Reassigned if any step ran, so the picture is repainted once.
 		let changed = false;
-		for (let step = 0; step < 8 && building && clock >= nextAt; step += 1) {
+		for (let step = 0; step < 8 && clock >= nextAt; step += 1) {
 			advance();
 			changed = true;
 		}
 		if (changed) repaint();
-		if (!building) {
-			pendingCircles += delta * CIRCLES_PER_SECOND;
-			const circles = Math.floor(pendingCircles);
-			pendingCircles -= circles;
-			drawClosingCircles(circles);
-			heldSeconds += delta;
-		}
-		const allCircled =
-			picture.circled >= picture.triangulation.triangles.filter(isWhole).length;
-		if (!building && allCircled && heldSeconds > HOLD_SECONDS + 4) {
-			pictures += 1;
-			picture = begin(pictures);
-			nextAt = clock + 0.6;
-			heldSeconds = 0;
-			repaint();
-		}
+		// The view closes a fixed share of its gap to the frame every second,
+		// so it pulls back smoothly however the points arrive.
+		view *= (growth.extent() / view) ** (1 - Math.exp(-delta / VIEW_LAG));
 
-		const triangles = picture.triangulation.triangles.filter(isWhole).length;
-		const counters = `points ${String(picture.placed).padStart(3)} / ${picture.points.xs.length}   triangles ${String(triangles).padStart(4)}   struck out ${String(picture.removed).padStart(4)}`;
+		const { placed, standing, struck } = growth.counts;
+		const counters = `points ${String(placed).padStart(5)}   triangles ${String(standing).padStart(5)}   struck out ${String(struck).padStart(5)}`;
 		if (counters !== shownCounters) {
 			shownCounters = counters;
 			liveLabel.textContent = counters;
@@ -402,7 +304,7 @@ const start = (): void => {
 
 		renderer.resize();
 		// Framed a little low and wide, clear of the label.
-		renderer.draw(painting, 0, -0.2, 1.12);
+		renderer.draw(painting, 0, -0.2 * view, 1.12 * view);
 	};
 
 	window.requestAnimationFrame((stamp) => {

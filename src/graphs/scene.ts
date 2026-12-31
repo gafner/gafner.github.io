@@ -21,6 +21,9 @@ export type SceneDefinition = {
 	name: string;
 	rule: string;
 	trailSeconds: number;
+	// For a scene whose algorithm never finishes: seconds of scene time it is
+	// given before the page moves on.
+	stay?: number;
 	create: (random: () => number, clock: Clock) => Scene;
 };
 

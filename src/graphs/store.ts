@@ -21,6 +21,11 @@ export type Store = {
 	nodeCount: number;
 	edges: Float32Array;
 	edgeCount: number;
+	// Slots given back by freeNode and freeEdge, reused before new ones. A
+	// scene that never ends recycles what has shrunk out of sight this way, so
+	// a slot keeps its place in the arrays for as long as it is in use.
+	freeNodes: number[];
+	freeEdges: number[];
 };
 
 export const createStore = (
@@ -31,8 +36,11 @@ export const createStore = (
 	nodeCount: 0,
 	edges: new Float32Array(edgeCapacity * EDGE_STRIDE),
 	edgeCount: 0,
+	freeNodes: [],
+	freeEdges: [],
 });
 
+// Returns the node's slot, or -1 when the store is full.
 export const addNode = (
 	store: Store,
 	positionX: number,
@@ -41,13 +49,21 @@ export const addNode = (
 	hue: number,
 	level: number,
 ): number => {
-	const index = store.nodeCount;
+	const index = store.freeNodes.pop() ?? store.nodeCount;
+	if ((index + 1) * NODE_STRIDE > store.nodes.length) return -1;
 	store.nodes.set(
 		[positionX, positionY, size, hue, level, NEVER],
 		index * NODE_STRIDE,
 	);
-	store.nodeCount += 1;
+	store.nodeCount = Math.max(store.nodeCount, index + 1);
 	return index;
+};
+
+// Blanks a node and offers its slot for reuse. A node of no size is not drawn.
+export const freeNode = (store: Store, index: number): void => {
+	if (index < 0) return;
+	store.nodes.fill(0, index * NODE_STRIDE, (index + 1) * NODE_STRIDE);
+	store.freeNodes.push(index);
 };
 
 export const nodeX = (store: Store, index: number): number =>
@@ -93,6 +109,7 @@ export const touchNode = (
 };
 
 // Adds an edge drawn from one node to another. The pulse runs source to target.
+// Returns the edge's slot, or -1 when the store is full.
 export const addEdge = (
 	store: Store,
 	source: number,
@@ -101,7 +118,8 @@ export const addEdge = (
 	level: number,
 	width: number,
 ): number => {
-	const index = store.edgeCount;
+	const index = store.freeEdges.pop() ?? store.edgeCount;
+	if ((index + 1) * EDGE_STRIDE > store.edges.length) return -1;
 	store.edges.set(
 		[
 			nodeX(store, source),
@@ -115,8 +133,17 @@ export const addEdge = (
 		],
 		index * EDGE_STRIDE,
 	);
-	store.edgeCount += 1;
+	store.edgeCount = Math.max(store.edgeCount, index + 1);
 	return index;
+};
+
+// Blanks an edge and offers its slot for reuse. An edge with no level and no
+// recent event is drawn as nothing.
+export const freeEdge = (store: Store, index: number): void => {
+	if (index < 0) return;
+	store.edges.fill(0, index * EDGE_STRIDE, (index + 1) * EDGE_STRIDE);
+	store.edges[index * EDGE_STRIDE + 6] = NEVER;
+	store.freeEdges.push(index);
 };
 
 export const placeEdge = (
@@ -125,6 +152,7 @@ export const placeEdge = (
 	source: number,
 	target: number,
 ): void => {
+	if (index < 0) return;
 	store.edges.set(
 		[
 			nodeX(store, source),
