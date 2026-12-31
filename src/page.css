@@ -549,3 +549,28 @@ canvas:active {
 #panel #elsewhere div {
 	padding: 0.6rem 0 0;
 }
+
+/* The knobs of the fractals page, in its label. */
+#knobs {
+	display: grid;
+	gap: 0.3rem;
+	margin: 0.8rem 0 0.2rem;
+	pointer-events: auto;
+}
+#knobs label {
+	display: grid;
+	grid-template-columns: 6.5rem minmax(8rem, 16rem) 7rem;
+	align-items: center;
+	gap: 0.8rem;
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+	font-size: 0.7rem;
+	letter-spacing: 0.08em;
+}
+#knobs output {
+	opacity: 0.6;
+}
+#knobs input {
+	width: 100%;
+	margin: 0;
+	accent-color: #f2731a;
+}

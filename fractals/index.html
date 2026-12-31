@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Fractals</title>
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body class="label">
+    <canvas id="stage" aria-label="Famous fractals, each with knobs that change its shape"></canvas>
+    <div id="caption">
+      <div id="counter"></div>
+      <h1 id="name">Fractals</h1>
+      <p id="formula"></p>
+      <div id="knobs"></div>
+      <nav id="turn">
+        <button id="back" type="button">prev</button>
+        <button id="onward" type="button">next</button>
+        <button id="again" type="button">reset</button>
+        <button id="colours" type="button">colours</button>
+      </nav>
+    </div>
+    <details id="elsewhere"><summary>menu</summary></details>
+    <div id="hint">knobs: bend it &middot; drag: move &middot; wheel: in and out &middot; arrows: next</div>
+    <script type="module" src="/src/fractals/main.ts"></script>
+  </body>
+</html>

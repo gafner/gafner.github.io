@@ -8,6 +8,7 @@ const PAGES = [
 	{ address: "/delaunay/", name: "delaunay, point by point" },
 	{ address: "/tessellation/", name: "tessellation" },
 	{ address: "/simulation/", name: "simulation" },
+	{ address: "/fractals/", name: "fractals" },
 	{ address: "/usa/", name: "coast to coast" },
 	{ address: "/europe/", name: "across europe" },
 ] as const;

@@ -15,6 +15,7 @@ export default defineConfig({
 				delaunay: resolve(import.meta.dirname, "delaunay/index.html"),
 				tessellation: resolve(import.meta.dirname, "tessellation/index.html"),
 				simulation: resolve(import.meta.dirname, "simulation/index.html"),
+				fractals: resolve(import.meta.dirname, "fractals/index.html"),
 			},
 		},
 	},
