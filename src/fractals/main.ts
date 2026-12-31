@@ -23,6 +23,14 @@ const LEAST_SPAN = 0.00004;
 const MOST_SPAN = 12;
 const SOLID_PIXEL_RATIO = 1.25;
 const TURN_SPEED = 0.07;
+// Left to play: how fast a flat scene sinks (the span shrinks by e in
+// 1 / SINK seconds), how fast its middle closes on the aim, and how long a
+// solid takes to come near and go back.
+const SINK = 0.3;
+const CLOSE = 0.8;
+const BREATH_SECONDS = 40;
+const NEAREST = 0.5;
+const WHEEL = 0.005;
 
 // Where a scene has been left: its knobs and the way it is looked at.
 type Seat = {
@@ -32,6 +40,11 @@ type Seat = {
 	yaw: number;
 	pitch: number;
 	distance: number;
+	// Play: which way it is going, how long it has played, and the place
+	// the visitor last dragged to, which play then sinks toward.
+	inward: boolean;
+	played: number;
+	chosen: [number, number] | null;
 };
 
 const seatOf = (scene: Scene): Seat => ({
@@ -41,6 +54,9 @@ const seatOf = (scene: Scene): Seat => ({
 	yaw: 0.6,
 	pitch: 0.35,
 	distance: scene.distance,
+	inward: true,
+	played: 0,
+	chosen: null,
 });
 
 const pick = <Kind>(list: readonly Kind[], index: number): Kind => {
@@ -72,7 +88,7 @@ const start = (): void => {
 	let index = asked >= 1 && asked <= SCENES.length ? asked - 1 : 0;
 	let colours = 0;
 	let held: { pointer: number; lastX: number; lastY: number } | null = null;
-	let touched = false;
+	let playing = true;
 
 	const scene = (): Scene => pick(SCENES, index);
 	const seat = (): Seat => pick(seats, index);
@@ -121,7 +137,6 @@ const start = (): void => {
 
 	const move = (by: number): void => {
 		index = (index + by + SCENES.length) % SCENES.length;
-		touched = false;
 		show();
 	};
 
@@ -129,12 +144,18 @@ const start = (): void => {
 	requireElement("onward").addEventListener("click", () => move(1));
 	requireElement("again").addEventListener("click", () => {
 		seats[index] = seatOf(scene());
-		touched = false;
 		layKnobs();
 	});
 	requireElement("colours").addEventListener("click", () => {
 		colours += 1;
 	});
+	const playButton = requireElement("play");
+	const setPlaying = (wanted: boolean): void => {
+		playing = wanted;
+		playButton.textContent = `play: ${wanted ? "on" : "off"}`;
+		playButton.setAttribute("aria-pressed", String(wanted));
+	};
+	playButton.addEventListener("click", () => setPlaying(!playing));
 	window.addEventListener("keydown", (event) => {
 		if (event.target instanceof HTMLInputElement) return;
 		if (event.key === "ArrowRight") move(1);
@@ -154,7 +175,6 @@ const start = (): void => {
 			lastX: event.clientX,
 			lastY: event.clientY,
 		};
-		touched = true;
 		canvas.setPointerCapture(event.pointerId);
 	});
 	canvas.addEventListener("pointermove", (event) => {
@@ -171,6 +191,8 @@ const start = (): void => {
 		}
 		here.centre[0] -= (movedX / least()) * here.span;
 		here.centre[1] += (movedY / least()) * here.span;
+		// Play goes on from wherever the picture is left.
+		here.chosen = [here.centre[0], here.centre[1]];
 	});
 	const release = (event: PointerEvent): void => {
 		if (held?.pointer === event.pointerId) held = null;
@@ -181,9 +203,10 @@ const start = (): void => {
 		"wheel",
 		(event) => {
 			event.preventDefault();
-			touched = true;
+			// The wheel takes over from play.
+			setPlaying(false);
 			const here = seat();
-			const scale = Math.exp(event.deltaY * 0.0015);
+			const scale = Math.exp(event.deltaY * WHEEL);
 			if (scene().solid) {
 				here.distance = Math.min(
 					Math.max(here.distance * scale, scene().distance * 0.35),
@@ -212,6 +235,27 @@ const start = (): void => {
 		canvas.height = height;
 	};
 
+	// One frame of play: a solid turns and comes near and goes back; a flat
+	// scene sinks toward its aim, and at the bottom comes back out.
+	const play = (here: Seat, elapsed: number): void => {
+		here.played += elapsed;
+		if (scene().solid) {
+			const near =
+				0.5 - 0.5 * Math.cos((here.played / BREATH_SECONDS) * 2 * Math.PI);
+			here.yaw += elapsed * TURN_SPEED;
+			here.distance = scene().distance * (1 - (1 - NEAREST) * near);
+			return;
+		}
+		// It comes back out around the same place, so nothing jumps.
+		const goal = here.chosen ?? scene().aim(here.knobs);
+		const closing = 1 - Math.exp(-elapsed * CLOSE);
+		here.centre[0] += (goal[0] - here.centre[0]) * closing;
+		here.centre[1] += (goal[1] - here.centre[1]) * closing;
+		here.span *= Math.exp(elapsed * (here.inward ? -SINK : SINK * 2.5));
+		if (here.span <= scene().deepest) here.inward = false;
+		if (here.span >= scene().span) here.inward = true;
+	};
+
 	// Changes every frame: the stamp of the frame before.
 	let previousStamp = 0;
 
@@ -220,8 +264,7 @@ const start = (): void => {
 		const elapsed = Math.min((stamp - previousStamp) / 1000, 0.1);
 		previousStamp = stamp;
 		const here = seat();
-		// A solid turns by itself until it is taken hold of.
-		if (scene().solid && !touched) here.yaw += elapsed * TURN_SPEED;
+		if (playing && !held) play(here, elapsed);
 
 		resize(
 			scene().solid
